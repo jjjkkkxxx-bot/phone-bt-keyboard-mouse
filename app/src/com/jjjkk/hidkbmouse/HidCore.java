@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -31,6 +32,11 @@ public class HidCore {
     public static final int MOD_SHIFT = 0x02;
     public static final int MOD_ALT = 0x04;
     public static final int MOD_GUI = 0x08;
+
+    /** 蓝牙设备名后缀，便于在宿主的设备列表里一眼认出这是模拟键鼠 */
+    private static final String NAME_SUFFIX = "·模拟键鼠";
+    private static final String PREF = "hidkb";
+    private static final String KEY_ORIG_NAME = "orig_bt_name";
 
     public interface Listener {
         void onLog(String msg);
@@ -209,6 +215,54 @@ public class HidCore {
         hid = null;
         registered = false;
         host = null;
+        restoreName();
+    }
+
+    /**
+     * 把本机蓝牙名临时加后缀，宿主设备列表里就能一眼认出"这是手机模拟的键鼠"。
+     * 原始名字存进 SharedPreferences，退出时还原（进程被杀也能还原）。
+     */
+    private void applyNameSuffix() {
+        try {
+            if (adapter == null) return;
+            String cur = adapter.getName();
+            if (cur == null || cur.isEmpty()) return;
+            if (cur.endsWith(NAME_SUFFIX)) return;
+            SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+            sp.edit().putString(KEY_ORIG_NAME, cur).apply();
+            boolean ok = adapter.setName(cur + NAME_SUFFIX);
+            log("设备名 -> " + cur + NAME_SUFFIX + "（" + (ok ? "成功" : "被系统拒绝") + "）");
+        } catch (Throwable t) {
+            log("改设备名失败: " + t.getClass().getSimpleName() + " " + t.getMessage());
+        }
+    }
+
+    public void restoreName() {
+        try {
+            if (adapter == null) return;
+            SharedPreferences sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+            String orig = sp.getString(KEY_ORIG_NAME, null);
+            if (orig == null) return;
+            String cur = adapter.getName();
+            if (cur == null || !cur.endsWith(NAME_SUFFIX)) {
+                sp.edit().remove(KEY_ORIG_NAME).apply();
+                return;
+            }
+            adapter.setName(orig);
+            sp.edit().remove(KEY_ORIG_NAME).apply();
+            log("设备名已还原: " + orig);
+        } catch (Throwable t) {
+            log("还原设备名失败: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private String displayName() {
+        try {
+            String n = adapter == null ? null : adapter.getName();
+            if (n != null && !n.isEmpty()) return n;
+        } catch (Throwable ignored) {
+        }
+        return "Phone KB/Mouse";
     }
 
     /** 主动重连上次的宿主 */
@@ -233,8 +287,10 @@ public class HidCore {
     private void doRegisterApp() {
         if (hid == null) return;
         try {
+            // 先给本机蓝牙名打上后缀，宿主端看到的设备名就带"模拟键鼠"
+            applyNameSuffix();
             BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
-                    "Phone Keyboard & Mouse",
+                    displayName(),
                     "Android phone acting as Bluetooth keyboard and mouse",
                     "Doubao",
                     BluetoothHidDevice.SUBCLASS1_COMBO,

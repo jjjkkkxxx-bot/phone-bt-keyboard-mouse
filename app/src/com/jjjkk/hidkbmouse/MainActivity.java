@@ -4,11 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothProfile;
-import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -28,18 +27,25 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+/**
+ * 竖屏：上半键盘、下半触控板；横屏：左边键盘、右边触控板。
+ * 跟随重力自动旋转（fullUser，尊重系统旋转锁），旋转时只重排布局、不重建 Activity。
+ */
 public class MainActivity extends Activity implements HidCore.Listener {
 
     private static final int REQ_PERM = 200;
 
     private TextView statusText;
     private TextView logText;
-    private FrameLayout container;
-    private Button tabKey, tabPad, tabText;
+    private LinearLayout body;
+    private ScrollView keyWrap;
+    private LinearLayout padWrap;
+    private LinearLayout textPane;
+    private Button textToggle;
     private EditText textInput;
     private SeekBar speedBar;
     private TextView speedLabel;
-    private int currentTab = 0;
+    private boolean textMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,21 +69,26 @@ public class MainActivity extends Activity implements HidCore.Listener {
         }
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        applyOrientationLayout();
+    }
+
     // ---------------- UI ----------------
 
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF12151A);
-        root.setPadding(dp(8), dp(8), dp(8), dp(6));
+        root.setPadding(dp(8), dp(6), dp(8), dp(6));
 
         statusText = new TextView(this);
         statusText.setTextSize(15f);
         statusText.setTextColor(Color.WHITE);
         statusText.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        root.addView(statusText, slp);
+        root.addView(statusText, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         logText = new TextView(this);
         logText.setTextSize(11f);
@@ -119,57 +130,42 @@ public class MainActivity extends Activity implements HidCore.Listener {
             }
         }));
 
-        LinearLayout tabRow = new LinearLayout(this);
-        tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-        tlp.topMargin = dp(6);
-        tabRow.setLayoutParams(tlp);
-        tabKey = tabButton("键盘");
-        tabPad = tabButton("触控板");
-        tabText = tabButton("文本注入");
-        tabRow.addView(tabKey);
-        tabRow.addView(tabPad);
-        tabRow.addView(tabText);
-        root.addView(tabRow);
+        textToggle = smallBtn("文本", new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleTextMode();
+            }
+        });
+        actionRow.addView(textToggle);
 
-        container = new FrameLayout(this);
+        FrameLayout container = new FrameLayout(this);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         clp.topMargin = dp(6);
         root.addView(container, clp);
 
-        // 键盘行数多，套一层滚动，避免小屏幕上最后几行被裁掉
-        ScrollView keyWrap = new ScrollView(this);
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        container.addView(body, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        keyWrap = new ScrollView(this);
         keyWrap.setFillViewport(true);
         keyWrap.addView(new KeypadPane(this), new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        container.addView(keyWrap);
-        container.addView(buildTrackpadPane());
-        container.addView(buildTextPane());
+        body.addView(keyWrap, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.25f));
 
-        tabKey.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                switchTab(0);
-            }
-        });
-        tabPad.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                switchTab(1);
-            }
-        });
-        tabText.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                switchTab(2);
-            }
-        });
-        switchTab(0);
+        padWrap = buildPadPane();
+        body.addView(padWrap, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        ScrollView outer = new ScrollView(this);
-        outer.setFillViewport(true);
-        outer.addView(root, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        outer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+        textPane = buildTextPane();
+        textPane.setVisibility(View.GONE);
+        container.addView(textPane, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 直接在根布局上消费系统栏 insets（不能再套 ScrollView，否则 body 的 weight 高度会塌成 0）
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 int t, b, l, r;
@@ -186,50 +182,82 @@ public class MainActivity extends Activity implements HidCore.Listener {
                     l = insets.getSystemWindowInsetLeft();
                     r = insets.getSystemWindowInsetRight();
                 }
-                v.setPadding(l, t, r, b);
+                v.setPadding(l + dp(8), t + dp(6), r + dp(8), b + dp(6));
                 return insets;
             }
         });
-        setContentView(outer);
+        setContentView(root);
+        applyOrientationLayout();
     }
 
-    private View buildTrackpadPane() {
+    /** 竖屏上下分，横屏左右分 */
+    private void applyOrientationLayout() {
+        boolean land = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        body.setOrientation(land ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+
+        LinearLayout.LayoutParams klp = (LinearLayout.LayoutParams) keyWrap.getLayoutParams();
+        LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) padWrap.getLayoutParams();
+
+        if (land) {
+            klp.width = 0;
+            klp.height = LinearLayout.LayoutParams.MATCH_PARENT;
+            klp.weight = 1.75f;
+            klp.topMargin = 0;
+            klp.rightMargin = dp(6);
+            plp.width = 0;
+            plp.height = LinearLayout.LayoutParams.MATCH_PARENT;
+            plp.weight = 1f;
+        } else {
+            klp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            klp.height = 0;
+            klp.weight = 1.25f;
+            klp.topMargin = 0;
+            klp.rightMargin = 0;
+            plp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            plp.height = 0;
+            plp.weight = 1f;
+        }
+        keyWrap.setLayoutParams(klp);
+        padWrap.setLayoutParams(plp);
+    }
+
+    private LinearLayout buildPadPane() {
         LinearLayout pane = new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
 
         TrackpadView pad = new TrackpadView(this);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        pane.addView(pad, plp);
+        pane.addView(pad, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-        blp.topMargin = dp(6);
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        blp.topMargin = dp(4);
         pane.addView(btnRow, blp);
 
-        btnRow.addView(trackBtn("左键", new View.OnClickListener() {
+        btnRow.addView(padBtn("左键", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseClick(1);
             }
         }));
-        btnRow.addView(trackBtn("右键", new View.OnClickListener() {
+        btnRow.addView(padBtn("右键", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseClick(2);
             }
         }));
-        btnRow.addView(trackBtn("中键", new View.OnClickListener() {
+        btnRow.addView(padBtn("中键", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseClick(4);
             }
         }));
-        btnRow.addView(trackBtn("上滚", new View.OnClickListener() {
+        btnRow.addView(padBtn("上滚", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseWheel(1);
             }
         }));
-        btnRow.addView(trackBtn("下滚", new View.OnClickListener() {
+        btnRow.addView(padBtn("下滚", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseWheel(-1);
             }
@@ -237,9 +265,29 @@ public class MainActivity extends Activity implements HidCore.Listener {
         return pane;
     }
 
-    private View buildTextPane() {
+    private LinearLayout buildTextPane() {
         LinearLayout pane = new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setBackgroundColor(0xFF12151A);
+        pane.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        pane.addView(head);
+
+        TextView t = new TextView(this);
+        t.setText("文本注入");
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(15f);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(t, new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+        Button back = smallBtn("返回键鼠", new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleTextMode();
+            }
+        });
+        head.addView(back);
 
         textInput = new EditText(this);
         textInput.setHint("粘贴要发送的文字（英文/数字/符号；中文需宿主自己开输入法）");
@@ -250,9 +298,8 @@ public class MainActivity extends Activity implements HidCore.Listener {
         textInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         textInput.setBackgroundColor(0xFF1B1E24);
         textInput.setMinLines(3);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(110));
-        pane.addView(textInput, elp);
+        pane.addView(textInput, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout speedRow = new LinearLayout(this);
         speedRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -272,9 +319,8 @@ public class MainActivity extends Activity implements HidCore.Listener {
         speedBar = new SeekBar(this);
         speedBar.setMax(100);
         speedBar.setProgress(20);
-        LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        speedRow.addView(speedBar, sbp);
+        speedRow.addView(speedBar, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
                 speedLabel.setText("间隔 " + p + "ms");
@@ -298,13 +344,13 @@ public class MainActivity extends Activity implements HidCore.Listener {
         blp.topMargin = dp(8);
         send.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                String t = textInput.getText() == null ? "" : textInput.getText().toString();
-                if (t.trim().isEmpty()) {
+                String s = textInput.getText() == null ? "" : textInput.getText().toString();
+                if (s.trim().isEmpty()) {
                     toast("没有内容");
                     return;
                 }
-                HidCore.get().sendText(t, Math.max(5, speedBar.getProgress()));
-                toast("开始发送 " + t.length() + " 个字符");
+                HidCore.get().sendText(s, Math.max(5, speedBar.getProgress()));
+                toast("开始发送 " + s.length() + " 个字符");
             }
         });
         pane.addView(send, blp);
@@ -312,10 +358,20 @@ public class MainActivity extends Activity implements HidCore.Listener {
         TextView hint = new TextView(this);
         hint.setTextColor(0xFF6B7280);
         hint.setTextSize(11f);
-        hint.setText("中文/emoji 无法直接发送（HID 只能发键码）；Windows/Mac 可打拼音让宿主输入法上屏。");
-        hint.setPadding(0, dp(8), 0, 0);
+        hint.setText("中文/emoji 无法直接发送（HID 只发键码）；Windows/Mac 可打拼音让宿主输入法上屏。发送期间可切回键鼠页。");
+        hint.setPadding(0, dp(6), 0, 0);
         pane.addView(hint);
         return pane;
+    }
+
+    private void toggleTextMode() {
+        textMode = !textMode;
+        body.setVisibility(textMode ? View.GONE : View.VISIBLE);
+        textPane.setVisibility(textMode ? View.VISIBLE : View.GONE);
+        textToggle.setText(textMode ? "键鼠" : "文本");
+        if (textMode) {
+            textInput.requestFocus();
+        }
     }
 
     private Button smallBtn(String text, View.OnClickListener l) {
@@ -326,7 +382,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
         b.setTextColor(Color.WHITE);
         b.setMinWidth(0);
         b.setMinHeight(0);
-        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setPadding(dp(8), dp(4), dp(8), dp(4));
         b.setBackground(roundRect(0xFF2A2E36));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         lp.rightMargin = dp(4);
@@ -335,23 +391,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
         return b;
     }
 
-    private Button tabButton(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(14f);
-        b.setTextColor(Color.WHITE);
-        b.setMinWidth(0);
-        b.setMinHeight(0);
-        b.setPadding(0, 0, 0, 0);
-        b.setBackground(roundRect(0xFF24272E));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        lp.rightMargin = dp(3);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private Button trackBtn(String text, View.OnClickListener l) {
+    private Button padBtn(String text, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
@@ -361,7 +401,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
         b.setMinHeight(0);
         b.setPadding(0, 0, 0, 0);
         b.setBackground(roundRect(0xFF2A2E36));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         lp.rightMargin = dp(3);
         b.setLayoutParams(lp);
         b.setOnClickListener(l);
@@ -373,16 +413,6 @@ public class MainActivity extends Activity implements HidCore.Listener {
         d.setColor(color);
         d.setCornerRadius(dp(6));
         return d;
-    }
-
-    private void switchTab(int idx) {
-        currentTab = idx;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            container.getChildAt(i).setVisibility(i == idx ? View.VISIBLE : View.GONE);
-        }
-        tabKey.setBackground(roundRect(idx == 0 ? 0xFF3A6F41 : 0xFF24272E));
-        tabPad.setBackground(roundRect(idx == 1 ? 0xFF3A6F41 : 0xFF24272E));
-        tabText.setBackground(roundRect(idx == 2 ? 0xFF3A6F41 : 0xFF24272E));
     }
 
     // ---------------- 权限与服务 ----------------

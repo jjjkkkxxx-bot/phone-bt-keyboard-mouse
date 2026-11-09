@@ -47,14 +47,31 @@ if ($LASTEXITCODE -ne 0) { throw "d8 失败" }
 if (-not (Test-Path -LiteralPath "$Out\dex\classes.dex")) { throw "没有产出 classes.dex" }
 
 Write-Host "[3/6] aapt2 link"
-$ver = if ($env:PROJECT_VERSION) { $env:PROJECT_VERSION } else { "1.0.0" }
+$ver = if ($env:PROJECT_VERSION) { $env:PROJECT_VERSION } else { "1.1.0" }
 $parts = $ver.Split('.')
 $vcode = ([int]$parts[0]) * 10000 + ([int]$parts[1]) * 100 + ([int]$parts[2])
 Write-Host "      版本 $ver / versionCode $vcode / 目标 API $Api / build-tools $($btDir.Name)"
-& "$BT\aapt2.exe" link -o "$Out\base.apk" -I $PLAT `
-    --manifest "$Root\AndroidManifest.xml" `
-    --min-sdk-version 28 --target-sdk-version $Api `
-    --version-code $vcode --version-name $ver
+
+$linkArgs = @(
+    "link",
+    "-o", "$Out\base.apk",
+    "-I", $PLAT,
+    "--manifest", "$Root\AndroidManifest.xml",
+    "--min-sdk-version", "28",
+    "--target-sdk-version", "$Api",
+    "--version-code", "$vcode",
+    "--version-name", "$ver",
+    "--auto-add-overlay"
+)
+
+if (Test-Path -LiteralPath "$Root\res") {
+    Write-Host "      aapt2 compile res"
+    & "$BT\aapt2.exe" compile --dir "$Root\res" -o "$Out\res.zip"
+    if ($LASTEXITCODE -ne 0) { throw "aapt2 compile 失败" }
+    $linkArgs += @("-R", "$Out\res.zip")
+}
+
+& "$BT\aapt2.exe" @linkArgs
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
 Write-Host "[4/6] 注入 classes.dex"
