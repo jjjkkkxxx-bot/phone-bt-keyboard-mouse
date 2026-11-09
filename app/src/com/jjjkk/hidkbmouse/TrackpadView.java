@@ -33,7 +33,7 @@ public class TrackpadView extends View {
     private boolean longFired;
     private boolean dragging;
     private long lastTapTime;
-    private static final long DOUBLE_TAP_MS = 350;
+    private static final long DOUBLE_TAP_MS = 420;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
@@ -69,6 +69,18 @@ public class TrackpadView extends View {
         canvas.drawText("单指长按 = 右键", getWidth() / 2f, getHeight() / 2f, textPaint);
         canvas.drawText("连点两下再拖 = 拖拽选择", getWidth() / 2f, getHeight() / 2f + dp(20), textPaint);
         canvas.drawText("双指上下 = 滚轮", getWidth() / 2f, getHeight() / 2f + dp(40), textPaint);
+
+        // 拖拽中给个明显标识，免得不知道左键是否还按着
+        if (dragging) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xE0_2F7D32);
+            rect.set(getWidth() / 2f - dp(72), dp(14), getWidth() / 2f + dp(72), dp(50));
+            canvas.drawRoundRect(rect, dp(18), dp(18), paint);
+            textPaint.setColor(Color.WHITE);
+            canvas.drawText("左键按住中 · 拖动", getWidth() / 2f,
+                    dp(14) + dp(24), textPaint);
+            textPaint.setColor(0xFF8A93A5);
+        }
     }
 
     @Override
@@ -95,6 +107,7 @@ public class TrackpadView extends View {
                     HidCore.get().mouseDown(1);
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
                             HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    invalidate();
                 } else {
                     handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
                 }
@@ -150,6 +163,7 @@ public class TrackpadView extends View {
                     dragging = false;
                     HidCore.get().mouseUp();
                     lastTapTime = 0;
+                    invalidate();
                     return true;
                 }
                 if (!moved && !twoFinger && !longFired

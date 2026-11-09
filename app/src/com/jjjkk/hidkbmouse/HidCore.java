@@ -66,6 +66,8 @@ public class HidCore {
     private BluetoothHidDevice hid;
     private volatile BluetoothDevice host;
     private volatile boolean registered;
+    /** 当前按下的鼠标键位图：1=左 2=右 4=中 */
+    private volatile int buttonsState;
     private Listener listener;
     private String lastError = "";
 
@@ -138,6 +140,7 @@ public class HidCore {
                 rememberHost(device);
             } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 host = null;
+                buttonsState = 0;
             }
             notifyConnection(state, device);
         }
@@ -222,6 +225,7 @@ public class HidCore {
         hid = null;
         registered = false;
         host = null;
+        buttonsState = 0;
         restoreName();
     }
 
@@ -427,7 +431,7 @@ public class HidCore {
     public void mouseMove(final int dx, final int dy) {
         worker.execute(new Runnable() {
             public void run() {
-                doMouse(0, dx, dy, 0);
+                sendMouse(dx, dy, 0);
             }
         });
     }
@@ -436,18 +440,26 @@ public class HidCore {
         worker.execute(new Runnable() {
             public void run() {
                 if (!ready()) return;
-                doMouse(button, 0, 0, 0);
+                buttonsState |= button;
+                sendMouse(0, 0, 0);
                 sleep(40);
-                doMouse(0, 0, 0, 0);
+                buttonsState = 0;
+                sendMouse(0, 0, 0);
             }
         });
     }
 
-    /** 按住左键不放（配合移动实现拖拽选择 / 拖元素） */
+    /** 按住鼠标键不放（配合移动实现拖拽选择 / 拖元素 / 画长线） */
     public void mouseDown(final int button) {
         worker.execute(new Runnable() {
             public void run() {
-                doMouse(button, 0, 0, 0);
+                if (!ready()) {
+                    log("未连接，按下无效");
+                    return;
+                }
+                buttonsState |= button;
+                sendMouse(0, 0, 0);
+                log("鼠标按下 button=" + button + " state=" + buttonsState);
             }
         });
     }
@@ -456,7 +468,10 @@ public class HidCore {
     public void mouseUp() {
         worker.execute(new Runnable() {
             public void run() {
-                doMouse(0, 0, 0, 0);
+                if (!ready()) return;
+                buttonsState = 0;
+                sendMouse(0, 0, 0);
+                log("鼠标松开 state=0");
             }
         });
     }
@@ -464,7 +479,7 @@ public class HidCore {
     public void mouseWheel(final int amount) {
         worker.execute(new Runnable() {
             public void run() {
-                doMouse(0, 0, 0, amount);
+                sendMouse(0, 0, amount);
             }
         });
     }
@@ -484,13 +499,19 @@ public class HidCore {
         });
     }
 
-    private void doMouse(int buttons, int dx, int dy, int wheel) {
+    /**
+     * 所有鼠标报文都带当前按键状态。
+     * 关键：移动报文也必须带住按下的键位，否则宿主会认为每次移动都伴随"松开"，
+     * 表现就是画图程序里只能点出点、拉不出线。
+     */
+    private void sendMouse(int dx, int dy, int wheel) {
         if (!ready()) return;
         int x = clamp(dx, -127, 127);
         int y = clamp(dy, -127, 127);
         int w = clamp(wheel, -127, 127);
         try {
-            hid.sendReport(host, RID_MOUSE, new byte[]{(byte) buttons, (byte) x, (byte) y, (byte) w});
+            hid.sendReport(host, RID_MOUSE,
+                    new byte[]{(byte) buttonsState, (byte) x, (byte) y, (byte) w});
         } catch (Throwable t) {
             log("鼠标发送失败: " + t);
         }
