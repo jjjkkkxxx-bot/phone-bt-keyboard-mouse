@@ -443,6 +443,24 @@ public class HidCore {
         });
     }
 
+    /** 按住左键不放（配合移动实现拖拽选择 / 拖元素） */
+    public void mouseDown(final int button) {
+        worker.execute(new Runnable() {
+            public void run() {
+                doMouse(button, 0, 0, 0);
+            }
+        });
+    }
+
+    /** 松开所有鼠标键 */
+    public void mouseUp() {
+        worker.execute(new Runnable() {
+            public void run() {
+                doMouse(0, 0, 0, 0);
+            }
+        });
+    }
+
     public void mouseWheel(final int amount) {
         worker.execute(new Runnable() {
             public void run() {

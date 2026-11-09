@@ -31,6 +31,9 @@ public class TrackpadView extends View {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean longFired;
+    private boolean dragging;
+    private long lastTapTime;
+    private static final long DOUBLE_TAP_MS = 350;
 
     private final Runnable longPressRunnable = new Runnable() {
         @Override
@@ -61,10 +64,11 @@ public class TrackpadView extends View {
         canvas.drawRoundRect(rect, dp(12), dp(12), paint);
 
         paint.setStyle(Paint.Style.FILL);
-        canvas.drawText("单指拖动 = 移动光标", getWidth() / 2f, getHeight() / 2f - dp(28), textPaint);
-        canvas.drawText("单指轻点 = 左键", getWidth() / 2f, getHeight() / 2f - dp(8), textPaint);
-        canvas.drawText("单指长按 = 右键", getWidth() / 2f, getHeight() / 2f + dp(12), textPaint);
-        canvas.drawText("双指上下 = 滚轮", getWidth() / 2f, getHeight() / 2f + dp(32), textPaint);
+        canvas.drawText("单指拖动 = 移动光标", getWidth() / 2f, getHeight() / 2f - dp(40), textPaint);
+        canvas.drawText("单指轻点 = 左键", getWidth() / 2f, getHeight() / 2f - dp(20), textPaint);
+        canvas.drawText("单指长按 = 右键", getWidth() / 2f, getHeight() / 2f, textPaint);
+        canvas.drawText("连点两下再拖 = 拖拽选择", getWidth() / 2f, getHeight() / 2f + dp(20), textPaint);
+        canvas.drawText("双指上下 = 滚轮", getWidth() / 2f, getHeight() / 2f + dp(40), textPaint);
     }
 
     @Override
@@ -81,7 +85,19 @@ public class TrackpadView extends View {
                 longFired = false;
                 accScroll = 0;
                 handler.removeCallbacks(longPressRunnable);
-                handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
+
+                // 连点两下并保持按住 = 左键按下（拖动选择文本 / 拖动元素）
+                boolean dblTap = !dragging && lastTapTime != 0
+                        && System.currentTimeMillis() - lastTapTime < DOUBLE_TAP_MS;
+                lastTapTime = 0;
+                if (dblTap) {
+                    dragging = true;
+                    HidCore.get().mouseDown(1);
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                } else {
+                    handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
+                }
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -129,12 +145,22 @@ public class TrackpadView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 handler.removeCallbacks(longPressRunnable);
+                if (dragging) {
+                    // 拖拽结束：松开左键
+                    dragging = false;
+                    HidCore.get().mouseUp();
+                    lastTapTime = 0;
+                    return true;
+                }
                 if (!moved && !twoFinger && !longFired
                         && System.currentTimeMillis() - downTime < 320) {
                     HidCore.get().mouseClick(1);
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
                             HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     performClick();
+                    lastTapTime = System.currentTimeMillis();
+                } else {
+                    lastTapTime = 0;
                 }
                 twoFinger = false;
                 longFired = false;
@@ -146,6 +172,10 @@ public class TrackpadView extends View {
     @Override
     protected void onDetachedFromWindow() {
         handler.removeCallbacks(longPressRunnable);
+        if (dragging) {
+            dragging = false;
+            HidCore.get().mouseUp();
+        }
         super.onDetachedFromWindow();
     }
 

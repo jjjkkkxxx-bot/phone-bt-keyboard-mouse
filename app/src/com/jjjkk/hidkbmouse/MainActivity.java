@@ -15,6 +15,8 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -248,11 +250,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
         blp.topMargin = dp(4);
         pane.addView(btnRow, blp);
 
-        btnRow.addView(padBtn("左键", new View.OnClickListener() {
-            public void onClick(View v) {
-                HidCore.get().mouseClick(1);
-            }
-        }));
+        btnRow.addView(holdBtn("按住左键"));
         btnRow.addView(padBtn("右键", new View.OnClickListener() {
             public void onClick(View v) {
                 HidCore.get().mouseClick(2);
@@ -403,6 +401,41 @@ public class MainActivity extends Activity implements HidCore.Listener {
         lp.rightMargin = dp(4);
         b.setLayoutParams(lp);
         b.setOnClickListener(l);
+        return b;
+    }
+
+    /**
+     * 按住不放 = 左键保持按下：另一根手指在触控板上拖动，就是真鼠标的"点住并拖动"，
+     * 可以框选文本、拖窗口/改文件位置。
+     */
+    private Button holdBtn(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(12f);
+        b.setTextColor(Color.WHITE);
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        Fx.applyKeyBackground(b, Fx.COLOR_BAR, 6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1.35f);
+        lp.rightMargin = dp(3);
+        b.setLayoutParams(lp);
+        b.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent e) {
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    v.setAlpha(0.55f);
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
+                            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    HidCore.get().mouseDown(1);
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    v.setAlpha(1f);
+                    HidCore.get().mouseUp();
+                }
+                return true;
+            }
+        });
         return b;
     }
 
