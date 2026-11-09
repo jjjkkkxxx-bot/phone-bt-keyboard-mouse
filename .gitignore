@@ -1,0 +1,23 @@
+# 构建中间产物（每次构建脚本会重建，不入库）
+build/
+probe/build/
+*.class
+*.dex
+*.ap_
+
+# 安装包：二进制归档留在 archive/ 目录里永久保存，不进 git
+*.apk
+
+# 签名材料，绝不入库
+*.keystore
+*.jks
+
+# Gradle / IDE（后续若迁到 Gradle 工程）
+.gradle/
+local.properties
+.idea/
+*.iml
+
+# 系统杂项
+Thumbs.db
+desktop.ini
