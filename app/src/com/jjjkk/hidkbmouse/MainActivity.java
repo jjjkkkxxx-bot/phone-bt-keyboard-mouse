@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -39,6 +40,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
 
     private TextView statusText;
     private TextView logText;
+    private Button orientBtn;
     private LinearLayout body;
     private ScrollView keyWrap;
     private KeypadPane keypad;
@@ -86,12 +88,51 @@ public class MainActivity extends Activity implements HidCore.Listener {
         root.setBackgroundColor(0xFF12151A);
         root.setPadding(dp(8), dp(6), dp(8), dp(6));
 
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(topRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         statusText = new TextView(this);
         statusText.setTextSize(15f);
         statusText.setTextColor(Color.WHITE);
         statusText.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(statusText, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        statusText.setSingleLine(true);
+        statusText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        topRow.addView(statusText, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        orientBtn = new Button(this);
+        orientBtn.setAllCaps(false);
+        orientBtn.setTextSize(12f);
+        orientBtn.setTextColor(Color.WHITE);
+        orientBtn.setMinWidth(0);
+        orientBtn.setMinHeight(0);
+        orientBtn.setPadding(0, 0, 0, 0);
+        Fx.applyKeyBackground(orientBtn, Fx.COLOR_BAR, 6);
+        Fx.pressable(orientBtn);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(dp(84), dp(34));
+        olp.leftMargin = dp(6);
+        orientBtn.setLayoutParams(olp);
+        orientBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                // 手动强制切方向，给没开自动旋转的人用
+                boolean land = getResources().getConfiguration().orientation
+                        == Configuration.ORIENTATION_LANDSCAPE;
+                setRequestedOrientation(land ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            }
+        });
+        orientBtn.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                // 长按：交还给重力感应
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                toast("已恢复跟随重力感应");
+                return true;
+            }
+        });
+        topRow.addView(orientBtn);
 
         logText = new TextView(this);
         logText.setTextSize(11f);
@@ -232,7 +273,9 @@ public class MainActivity extends Activity implements HidCore.Listener {
         padWrap.setLayoutParams(plp);
 
         // 竖屏窄，键矮一点；横屏高度紧，再矮一点
-        if (keypad != null) keypad.setKeyHeightDp(land ? 34 : 40);
+        if (keypad != null) keypad.setKeyHeightDp(land ? 30 : 34);
+
+        if (orientBtn != null) orientBtn.setText(land ? "转竖屏" : "转横屏");
     }
 
     private LinearLayout buildPadPane() {
