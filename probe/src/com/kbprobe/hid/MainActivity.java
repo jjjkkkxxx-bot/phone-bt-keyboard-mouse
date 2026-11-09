@@ -9,6 +9,11 @@ import android.bluetooth.BluetoothHidDeviceAppQosSettings;
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.le.AdvertiseCallback;
+import android.bluetooth.le.AdvertiseData;
+import android.bluetooth.le.AdvertiseSettings;
+import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.os.ParcelUuid;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -53,6 +58,10 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
     private byte[] lastKeyReport = new byte[8];
     private boolean appRegistered = false;
+    private static final java.util.UUID UUID_HID_SERVICE =
+            java.util.UUID.fromString("00001812-0000-1000-8000-00805f9b34fb");
+    private BluetoothLeAdvertiser leAdvertiser;
+    private AdvertiseCallback leAdvCallback;
 
     private final BluetoothProfile.ServiceListener serviceListener = new BluetoothProfile.ServiceListener() {
         @Override
@@ -235,6 +244,16 @@ public class MainActivity extends Activity {
                 tryCodTest();
             }
         }));
+        root.addView(btn("⑪ 开始 BLE 广播（带 HID 0x1812）", new View.OnClickListener() {
+            public void onClick(View v) {
+                startLeAdvertise();
+            }
+        }));
+        root.addView(btn("⑫ 停止 BLE 广播", new View.OnClickListener() {
+            public void onClick(View v) {
+                stopLeAdvertise();
+            }
+        }));
         root.addView(btn("⑨ 注销 HID", new View.OnClickListener() {
             public void onClick(View v) {
                 try {
@@ -375,6 +394,98 @@ public class MainActivity extends Activity {
         log("======== CoD 测试结束 ========");
     }
 
+    /**
+     * BLE 广播探针：只播一段带 HID 服务 UUID(0x1812) 的可连接广播，
+     * 不做 GATT 服务。目的仅是验证"电视的添加配件列表会不会列出 BLE HID 广播"。
+     */
+    private void startLeAdvertise() {
+        log("======== BLE 广播测试开始 ========");
+        if (adapter == null) {
+            log("适配器为空，先开蓝牙");
+            return;
+        }
+        try {
+            log("支持多广播 isMultipleAdvertisementSupported="
+                    + adapter.isMultipleAdvertisementSupported());
+            leAdvertiser = adapter.getBluetoothLeAdvertiser();
+            if (leAdvertiser == null) {
+                log("getBluetoothLeAdvertiser 返回 null（蓝牙未开 / 无权限 / 机型不支持）");
+                return;
+            }
+            AdvertiseSettings settings = new AdvertiseSettings.Builder()
+                    .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                    .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+                    .setConnectable(true)
+                    .setTimeout(0)
+                    .build();
+            AdvertiseData data = new AdvertiseData.Builder()
+                    .setIncludeDeviceName(false)
+                    .setIncludeTxPowerLevel(false)
+                    .addServiceUuid(new ParcelUuid(UUID_HID_SERVICE))
+                    .build();
+            AdvertiseData scanResp = new AdvertiseData.Builder()
+                    .setIncludeDeviceName(true)
+                    .addServiceUuid(new ParcelUuid(UUID_HID_SERVICE))
+                    .build();
+            leAdvCallback = new AdvertiseCallback() {
+                @Override
+                public void onStartSuccess(AdvertiseSettings s) {
+                    log("广播已启动 ✅ txPower=" + s.getTxPowerLevel()
+                            + " 连接性=" + s.isConnectable());
+                    log("现在去电视「添加配件」列表看有没有「" + safeName() + "」");
+                }
+
+                @Override
+                public void onStartFailure(int errorCode) {
+                    log("广播启动失败 ❌ errorCode=" + errorCode + " " + advErrorText(errorCode));
+                }
+            };
+            leAdvertiser.startAdvertising(settings, data, scanResp, leAdvCallback);
+            log("已调用 startAdvertising（UUID=00001812 HID Service）");
+        } catch (Throwable t) {
+            log("BLE 广播异常: " + t.getClass().getName() + ": " + t.getMessage());
+        }
+    }
+
+    private void stopLeAdvertise() {
+        try {
+            if (leAdvertiser != null && leAdvCallback != null) {
+                leAdvertiser.stopAdvertising(leAdvCallback);
+                log("已停止 BLE 广播");
+            } else {
+                log("当前没有在广播");
+            }
+        } catch (Throwable t) {
+            log("停止广播异常: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private String advErrorText(int code) {
+        switch (code) {
+            case AdvertiseCallback.ADVERTISE_FAILED_ALREADY_STARTED:
+                return "(已在广播中)";
+            case AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE:
+                return "(广播数据超长)";
+            case AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED:
+                return "(机型不支持该广播特性)";
+            case AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR:
+                return "(内部错误，常见于蓝牙刚开或省电限制)";
+            case AdvertiseCallback.ADVERTISE_FAILED_TOO_MANY_ADVERTISERS:
+                return "(广播槽位已满，先关掉别的广播 App)";
+            default:
+                return "(未知)";
+        }
+    }
+
+    private String safeName() {
+        try {
+            String n = adapter == null ? null : adapter.getName();
+            return n == null ? "本机" : n;
+        } catch (Throwable t) {
+            return "本机";
+        }
+    }
+
     private Button btn(String text, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(text);
@@ -394,13 +505,15 @@ public class MainActivity extends Activity {
 
     private void ensurePermissions() {
         if (Build.VERSION.SDK_INT < 31) return;
-        String[] need = new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN};
+        String[] need = new String[]{Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_ADVERTISE};
         boolean missing = false;
         for (String p : need) {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing = true;
         }
         if (missing) {
-            log("申请运行时权限 BLUETOOTH_CONNECT / BLUETOOTH_SCAN");
+            log("申请运行时权限 BLUETOOTH_CONNECT / BLUETOOTH_SCAN / BLUETOOTH_ADVERTISE");
             requestPermissions(need, REQ_PERM);
         }
     }
