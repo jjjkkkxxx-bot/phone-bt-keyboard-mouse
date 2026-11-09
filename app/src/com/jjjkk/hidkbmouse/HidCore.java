@@ -1,0 +1,470 @@
+package com.jjjkk.hidkbmouse;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHidDevice;
+import android.bluetooth.BluetoothHidDeviceAppQosSettings;
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * HID 核心：持有 BluetoothHidDevice 注册与三个 Report（键盘/鼠标/多媒体）。
+ * 全部发送动作走单线程队列，避免 UI 线程阻塞，也保证报数不会交错。
+ */
+public class HidCore {
+
+    private static final String TAG = "HIDKB";
+    public static final int PROFILE_HID_DEVICE = 19;
+    public static final int RID_KEYBOARD = 1;
+    public static final int RID_MOUSE = 2;
+    public static final int RID_CONSUMER = 3;
+
+    public static final int MOD_CTRL = 0x01;
+    public static final int MOD_SHIFT = 0x02;
+    public static final int MOD_ALT = 0x04;
+    public static final int MOD_GUI = 0x08;
+
+    public interface Listener {
+        void onLog(String msg);
+
+        void onRegistered(boolean ok);
+
+        void onConnection(int state, BluetoothDevice dev);
+    }
+
+    private static HidCore inst;
+
+    public static synchronized HidCore get() {
+        if (inst == null) inst = new HidCore();
+        return inst;
+    }
+
+    private HidCore() {
+    }
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private Context ctx;
+    private BluetoothAdapter adapter;
+    private BluetoothHidDevice hid;
+    private volatile BluetoothDevice host;
+    private volatile boolean registered;
+    private Listener listener;
+    private String lastError = "";
+
+    public void init(Context c) {
+        if (ctx == null && c != null) ctx = c.getApplicationContext();
+    }
+
+    public void setListener(Listener l) {
+        listener = l;
+    }
+
+    public boolean isRegistered() {
+        return registered;
+    }
+
+    public boolean isConnected() {
+        return registered && host != null;
+    }
+
+    public String hostName() {
+        BluetoothDevice d = host;
+        if (d == null) return "未连接";
+        try {
+            String n = d.getName();
+            return n == null ? d.getAddress() : n;
+        } catch (Throwable t) {
+            return "已连接";
+        }
+    }
+
+    public String lastError() {
+        return lastError;
+    }
+
+    private final BluetoothProfile.ServiceListener proxyListener = new BluetoothProfile.ServiceListener() {
+        @Override
+        public void onServiceConnected(int profile, BluetoothProfile proxy) {
+            log("拿到 HID 代理: " + proxy.getClass().getSimpleName());
+            try {
+                hid = (BluetoothHidDevice) proxy;
+            } catch (Throwable t) {
+                log("代理转型失败: " + t);
+                return;
+            }
+            doRegisterApp();
+        }
+
+        @Override
+        public void onServiceDisconnected(int profile) {
+            log("HID 代理断开");
+            hid = null;
+            registered = false;
+            notifyRegistered(false);
+        }
+    };
+
+    private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
+        @Override
+        public void onAppStatusChanged(BluetoothDevice device, boolean isRegistered) {
+            registered = isRegistered;
+            log("注册状态: " + isRegistered);
+            notifyRegistered(isRegistered);
+        }
+
+        @Override
+        public void onConnectionStateChanged(BluetoothDevice device, int state) {
+            log("连接状态: " + stateName(state) + " <- " + dev(device));
+            if (state == BluetoothProfile.STATE_CONNECTED) host = device;
+            else if (state == BluetoothProfile.STATE_DISCONNECTED) host = null;
+            notifyConnection(state, device);
+        }
+
+        @Override
+        public void onGetReport(BluetoothDevice device, byte type, byte id, int bufferSize) {
+            try {
+                hid.replyReport(device, type, id, new byte[]{0, 0, 0, 0, 0, 0, 0, 0});
+            } catch (Throwable t) {
+                Log.w(TAG, "replyReport: " + t);
+            }
+        }
+
+        @Override
+        public void onSetReport(BluetoothDevice device, byte type, byte id, byte[] data) {
+            try {
+                hid.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @Override
+        public void onSetProtocol(BluetoothDevice device, byte protocol) {
+            log("宿主协议: " + (protocol == BluetoothHidDevice.PROTOCOL_BOOT_MODE ? "BOOT" : "REPORT"));
+        }
+
+        @Override
+        public void onInterruptData(BluetoothDevice device, byte reportId, byte[] data) {
+        }
+
+        @Override
+        public void onVirtualCableUnplug(BluetoothDevice device) {
+            log("宿主断开虚拟线缆");
+            host = null;
+            notifyConnection(BluetoothProfile.STATE_DISCONNECTED, device);
+        }
+    };
+
+    /** 注册 HID 从设备 */
+    public void register() {
+        if (registered) {
+            log("已经注册成功，跳过重复注册");
+            return;
+        }
+        try {
+            if (adapter == null) {
+                BluetoothManager bm = (BluetoothManager) ctx.getSystemService(Context.BLUETOOTH_SERVICE);
+                adapter = bm == null ? null : bm.getAdapter();
+            }
+            if (adapter == null) {
+                lastError = "无法获取蓝牙适配器";
+                log(lastError);
+                return;
+            }
+            if (!adapter.isEnabled()) {
+                lastError = "蓝牙未开启";
+                log(lastError);
+                return;
+            }
+            boolean ok = adapter.getProfileProxy(ctx, proxyListener, PROFILE_HID_DEVICE);
+            log("getProfileProxy 返回 " + ok);
+            if (!ok) {
+                lastError = "拿不到 HID 代理";
+                notifyRegistered(false);
+            }
+        } catch (Throwable t) {
+            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            log("注册异常 " + lastError);
+            notifyRegistered(false);
+        }
+    }
+
+    public void unregister() {
+        try {
+            if (hid != null) {
+                hid.unregisterApp();
+                adapter.closeProfileProxy(PROFILE_HID_DEVICE, hid);
+            }
+        } catch (Throwable t) {
+            log("注销异常: " + t);
+        }
+        hid = null;
+        registered = false;
+        host = null;
+    }
+
+    /** 主动重连上次的宿主 */
+    public void reconnect() {
+        final BluetoothDevice d = host;
+        if (hid == null || d == null) {
+            log("没有可重连的宿主，请在电脑端发起连接");
+            return;
+        }
+        worker.execute(new Runnable() {
+            public void run() {
+                try {
+                    boolean ok = hid.connect(d);
+                    log("connect(" + dev(d) + ") = " + ok);
+                } catch (Throwable t) {
+                    log("connect 异常: " + t);
+                }
+            }
+        });
+    }
+
+    private void doRegisterApp() {
+        if (hid == null) return;
+        try {
+            BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
+                    "Phone Keyboard & Mouse",
+                    "Android phone acting as Bluetooth keyboard and mouse",
+                    "Doubao",
+                    BluetoothHidDevice.SUBCLASS1_COMBO,
+                    HID_DESCRIPTOR);
+            BluetoothHidDeviceAppQosSettings qos = new BluetoothHidDeviceAppQosSettings(
+                    BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT, 0, 0, 0, 11250, 0);
+            boolean ok = hid.registerApp(sdp, qos, qos, ctx.getMainExecutor(), callback);
+            log("registerApp 返回 " + ok);
+            if (!ok) {
+                lastError = "系统拒绝 registerApp（可能缺 BLUETOOTH_PRIVILEGED）";
+                notifyRegistered(false);
+            }
+        } catch (Throwable t) {
+            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+            log("registerApp 异常 " + lastError);
+            notifyRegistered(false);
+        }
+    }
+
+    // ---------------- 发送 ----------------
+
+    public void tapKey(final int mods, final int usage) {
+        worker.execute(new Runnable() {
+            public void run() {
+                tapKeySync(mods, usage);
+            }
+        });
+    }
+
+    private void tapKeySync(int mods, int usage) {
+        if (!ready()) return;
+        byte[] down = new byte[]{(byte) mods, 0, (byte) usage, 0, 0, 0, 0, 0};
+        byte[] up = new byte[8];
+        try {
+            hid.sendReport(host, RID_KEYBOARD, down);
+            sleep(25);
+            hid.sendReport(host, RID_KEYBOARD, up);
+            sleep(25);
+        } catch (Throwable t) {
+            log("按键发送失败: " + t);
+        }
+    }
+
+    /** 把一段文本当作按键序列打出去（宿主自己用输入法组合） */
+    public void sendText(final String text, final int delayMs) {
+        worker.execute(new Runnable() {
+            public void run() {
+                if (!ready()) {
+                    log("未连接，文本未发送");
+                    return;
+                }
+                int sent = 0, skipped = 0;
+                for (int i = 0; i < text.length(); i++) {
+                    char c = text.charAt(i);
+                    if (c == '\r') continue;
+                    int usage;
+                    int mods = 0;
+                    if (c == '\n') {
+                        usage = 0x28;
+                    } else {
+                        usage = KeyMap.usage(c);
+                        if (usage <= 0) {
+                            skipped++;
+                            continue;
+                        }
+                        if (KeyMap.needShift(c)) mods = MOD_SHIFT;
+                    }
+                    tapKeySync(mods, usage);
+                    sent++;
+                    if (delayMs > 0) sleep(delayMs);
+                }
+                final String msg = "已发送 " + sent + " 个字符" + (skipped > 0 ? "，跳过 " + skipped + " 个（中文/表情需宿主输入法支持）" : "");
+                log(msg);
+            }
+        });
+    }
+
+    public void mouseMove(final int dx, final int dy) {
+        worker.execute(new Runnable() {
+            public void run() {
+                doMouse(0, dx, dy, 0);
+            }
+        });
+    }
+
+    public void mouseClick(final int button) {
+        worker.execute(new Runnable() {
+            public void run() {
+                if (!ready()) return;
+                doMouse(button, 0, 0, 0);
+                sleep(40);
+                doMouse(0, 0, 0, 0);
+            }
+        });
+    }
+
+    public void mouseWheel(final int amount) {
+        worker.execute(new Runnable() {
+            public void run() {
+                doMouse(0, 0, 0, amount);
+            }
+        });
+    }
+
+    public void consumer(final int usage) {
+        worker.execute(new Runnable() {
+            public void run() {
+                if (!ready()) return;
+                try {
+                    hid.sendReport(host, RID_CONSUMER, new byte[]{(byte) (usage & 0xFF), (byte) ((usage >> 8) & 0xFF)});
+                    sleep(40);
+                    hid.sendReport(host, RID_CONSUMER, new byte[]{0, 0});
+                } catch (Throwable t) {
+                    log("媒体键失败: " + t);
+                }
+            }
+        });
+    }
+
+    private void doMouse(int buttons, int dx, int dy, int wheel) {
+        if (!ready()) return;
+        int x = clamp(dx, -127, 127);
+        int y = clamp(dy, -127, 127);
+        int w = clamp(wheel, -127, 127);
+        try {
+            hid.sendReport(host, RID_MOUSE, new byte[]{(byte) buttons, (byte) x, (byte) y, (byte) w});
+        } catch (Throwable t) {
+            log("鼠标发送失败: " + t);
+        }
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    private boolean ready() {
+        if (!registered || hid == null || host == null) return false;
+        return true;
+    }
+
+    private void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    // ---------------- 回调 ----------------
+
+    private void notifyRegistered(final boolean ok) {
+        ui.post(new Runnable() {
+            public void run() {
+                if (listener != null) listener.onRegistered(ok);
+            }
+        });
+    }
+
+    private void notifyConnection(final int state, final BluetoothDevice d) {
+        ui.post(new Runnable() {
+            public void run() {
+                if (listener != null) listener.onConnection(state, d);
+            }
+        });
+    }
+
+    public void log(final String msg) {
+        Log.i(TAG, msg);
+        ui.post(new Runnable() {
+            public void run() {
+                if (listener != null) listener.onLog(msg);
+            }
+        });
+    }
+
+    private static String stateName(int s) {
+        switch (s) {
+            case BluetoothProfile.STATE_CONNECTED:
+                return "已连接";
+            case BluetoothProfile.STATE_CONNECTING:
+                return "连接中";
+            case BluetoothProfile.STATE_DISCONNECTING:
+                return "断开中";
+            case BluetoothProfile.STATE_DISCONNECTED:
+                return "已断开";
+            default:
+                return "state=" + s;
+        }
+    }
+
+    private static String dev(BluetoothDevice d) {
+        if (d == null) return "null";
+        try {
+            return d.getName() + "/" + d.getAddress();
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    // ---------------- HID 描述符：键盘 + 鼠标 + 多媒体 ----------------
+
+    private static final byte[] HID_DESCRIPTOR = buildDescriptor();
+
+    private static byte[] buildDescriptor() {
+        int[] d = new int[]{
+                // Keyboard, Report ID 1
+                0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,
+                0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+                0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+                0x75, 0x08, 0x95, 0x01, 0x81, 0x01,
+                0x05, 0x07, 0x19, 0x00, 0x2A, 0xFF, 0x00, 0x15, 0x00, 0x26, 0xFF, 0x00,
+                0x75, 0x08, 0x95, 0x06, 0x81, 0x00,
+                0x05, 0x08, 0x19, 0x01, 0x29, 0x05, 0x15, 0x00, 0x25, 0x01,
+                0x75, 0x01, 0x95, 0x05, 0x91, 0x02, 0x95, 0x01, 0x75, 0x03, 0x91, 0x01,
+                0xC0,
+                // Mouse, Report ID 2
+                0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x02, 0x09, 0x01, 0xA1, 0x00,
+                0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01,
+                0x95, 0x03, 0x75, 0x01, 0x81, 0x02,
+                0x95, 0x01, 0x75, 0x05, 0x81, 0x01,
+                0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F,
+                0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
+                0xC0, 0xC0,
+                // Consumer, Report ID 3
+                0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03,
+                0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
+                0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
+                0xC0
+        };
+        byte[] out = new byte[d.length];
+        for (int i = 0; i < d.length; i++) out[i] = (byte) d[i];
+        return out;
+    }
+}
