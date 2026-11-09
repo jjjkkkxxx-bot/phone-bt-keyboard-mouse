@@ -1,24 +1,35 @@
-# HID 探针 v0.1.1 — 测试说明
+# HID 探针 v0.2.0 — 测试说明
 
-本包只做一件事：**确认小米 15 Pro（澎湃）是否允许普通应用把手机注册成蓝牙 HID 键盘 / 鼠标。**
+本包做两件事：**确认小米 15 Pro（澎湃）是否允许普通应用把手机注册成蓝牙 HID 键盘 / 鼠标**；以及**能否把手机的蓝牙设备类别（CoD）改成"外设-键盘"**。
 
-这一步过了，后面的正式应用才有意义；不过就没必要往下写了。
+第一步过了，后面的正式应用才有意义；不过就没必要往下写了。
 
+## v0.2.0 新增：⑩ 试改设备类别 CoD
 
+**目的**：部分电视（如 TCL）的"添加配件"列表只显示遥控器/手柄/耳机等外设，手机类（CoD 0x5A020C）会被滤掉，导致手机根本不出现在列表里。此按钮尝试把本机 CoD 改成 `0x05C0`（外设-键盘+鼠标），看能否骗过过滤。
 
-* 包名：`com.kbprobe.hid`
+**实测结论（Xiaomi 15 Pro / 澎湃 4.0.0.19，2026-11-09）：**
 
-* 最低系统：Android 9（API 28）
+```
+getBluetoothClass 被拦: NoSuchMethodException: android.bluetooth.BluetoothAdapter.getBluetoothClass []
+构造 BluetoothClass(0x05C0) 失败: NoSuchMethodException: android.bluetooth.BluetoothClass.<init> [int]
+改后读回失败: NoSuchMethodException
+系统属性 bluetooth.device.class_of_device = 90,2,12   → 0x5A020C（手机类）
+```
 
-* 目标系统：Android 17（API 37）
+**结论：这条路在非 root 机器上不可行。**
 
-* 体积：约 20 KB
+三条拦路都是硬性的：
 
-* 签名：调试证书（可直接安装，非商店包）
+1. 公开 SDK 的 `BluetoothAdapter` 没有任何 CoD 相关方法（`javap` 全量方法表确认，仅 `setName` / `getScanMode` 等）
+2. `getBluetoothClass` / `setBluetoothClass` / `BluetoothClass(int)` 均为 `@hide`，Android 17 + targetSdk 37 下反射直接 `NoSuchMethodException`
+3. CoD 默认值来自系统属性 `bluetooth.device.class_of_device`（本机 `0x5A020C`），只有 root 或系统签名能改
 
-* 已实测机型：Xiaomi 15 Pro（2410DPN6CC）/ Android 17 / 澎湃 OS 4.0.0.19
+因此「靠改 CoD 让电视认出手机」的方案**不成立**，只能改走 BLE HID（HOGP）或换别的路径。
 
 ## v0.1.1 改了什么
+
+**v0.1.1 的修复：**
 
 | 问题 | 修法 |
 |---|---|
