@@ -21,6 +21,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -51,6 +52,7 @@ public class MainActivity extends Activity {
     private final StringBuilder logBuf = new StringBuilder();
     private final SimpleDateFormat fmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
     private byte[] lastKeyReport = new byte[8];
+    private boolean appRegistered = false;
 
     private final BluetoothProfile.ServiceListener serviceListener = new BluetoothProfile.ServiceListener() {
         @Override
@@ -140,12 +142,33 @@ public class MainActivity extends Activity {
         log("系统版本: " + (Build.VERSION.INCREMENTAL == null ? "" : Build.VERSION.INCREMENTAL));
         ensurePermissions();
         initAdapter();
+
+        // 不依赖用户点到按钮：启动 1.5 秒后自动发起一次注册，结果直接进日志
+        new android.os.Handler(getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!appRegistered) {
+                    log("自动发起 HID 注册（无需手动操作）");
+                    doRegister();
+                }
+            }
+        }, 1500);
     }
 
     private void buildUi() {
+        ScrollView outer = new ScrollView(this);
+        outer.setFillViewport(true);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.setPadding(dp(12), dp(12), dp(12), dp(16));
+
+        TextView title = new TextView(this);
+        title.setText("HID 探针 " + appVersion());
+        title.setTextSize(20f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, dp(4), 0, dp(8));
+        root.addView(title);
 
         statusView = new TextView(this);
         statusView.setText("未开始");
@@ -228,11 +251,45 @@ public class MainActivity extends Activity {
         logView.setPadding(dp(8), dp(8), dp(8), dp(8));
         sv.addView(logView);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(320));
         lp.topMargin = dp(10);
         root.addView(sv, lp);
 
-        setContentView(root);
+        outer.addView(root, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+
+        // Android 15+ 强制 edge-to-edge，内容会顶到 y=0 被状态栏盖住，必须自己吃 insets
+        outer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int t, b, l, r;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets bars = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    t = bars.top;
+                    b = bars.bottom;
+                    l = bars.left;
+                    r = bars.right;
+                } else {
+                    t = insets.getSystemWindowInsetTop();
+                    b = insets.getSystemWindowInsetBottom();
+                    l = insets.getSystemWindowInsetLeft();
+                    r = insets.getSystemWindowInsetRight();
+                }
+                v.setPadding(l, t, r, b);
+                return insets;
+            }
+        });
+
+        setContentView(outer);
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "?";
+        }
     }
 
     private Button btn(String text, View.OnClickListener l) {
@@ -314,6 +371,10 @@ public class MainActivity extends Activity {
     }
 
     private void registerHid() {
+        if (appRegistered) {
+            log("已注册成功，忽略重复注册");
+            return;
+        }
         if (hid == null) {
             log("代理为空，registerApp 无法调用");
             return;
@@ -328,6 +389,7 @@ public class MainActivity extends Activity {
             BluetoothHidDeviceAppQosSettings qos = new BluetoothHidDeviceAppQosSettings(
                     BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT, 0, 0, 0, 11250, 0);
             boolean ok = hid.registerApp(sdp, qos, qos, getMainExecutor(), callback);
+            if (ok) appRegistered = true;
             log("registerApp 返回 " + ok + (ok ? "  ✅ 注册成功" : "  ❌ 注册被拒"));
             setStatus(ok ? "HID 已注册，等待宿主配对" : "registerApp 返回 false（被系统拒绝）");
         } catch (SecurityException se) {

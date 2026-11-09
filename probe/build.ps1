@@ -6,8 +6,20 @@ $Root = "H:\PHONE-KB AND MOUSE\probe"
 $Dev  = "H:\android-dev"
 $JDK  = "$Dev\jdk-17.0.2"
 $SDK  = "$Dev\sdk"
-$BT   = "$SDK\build-tools\35.0.0"
-$PLAT = "$SDK\platforms\android-35\android.jar"
+
+# 自动选最新的 platform 与 build-tools（升级 SDK 后无需改脚本）
+$platDir = Get-ChildItem -LiteralPath "$SDK\platforms" -Directory |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "android.jar") } |
+    Sort-Object { [int](($_.Name -split '-')[1] -split '\.')[0] } -Descending |
+    Select-Object -First 1
+if (-not $platDir) { throw "找不到任何 android platform" }
+$Api  = [int](($platDir.Name -split '-')[1] -split '\.')[0]
+$PLAT = Join-Path $platDir.FullName "android.jar"
+
+$btDir = Get-ChildItem -LiteralPath "$SDK\build-tools" -Directory |
+    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (-not $btDir) { throw "找不到 build-tools" }
+$BT = $btDir.FullName
 $Out  = "$Root\build"
 $KS   = "$Dev\debug.keystore"
 
@@ -37,10 +49,10 @@ Write-Host "[3/6] aapt2 link"
 $ver = if ($env:PROJECT_VERSION) { $env:PROJECT_VERSION } else { "0.1.0" }
 $parts = $ver.Split('.')
 $vcode = ([int]$parts[0]) * 10000 + ([int]$parts[1]) * 100 + ([int]$parts[2])
-Write-Host "      版本 $ver / versionCode $vcode"
+Write-Host "      版本 $ver / versionCode $vcode / 目标 API $Api / build-tools $($btDir.Name)"
 & "$BT\aapt2.exe" link -o "$Out\base.apk" -I $PLAT `
     --manifest "$Root\AndroidManifest.xml" `
-    --min-sdk-version 28 --target-sdk-version 35 `
+    --min-sdk-version 28 --target-sdk-version $Api `
     --version-code $vcode --version-name $ver
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
