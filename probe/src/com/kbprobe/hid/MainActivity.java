@@ -230,6 +230,11 @@ public class MainActivity extends Activity {
                 toastShort("日志已复制");
             }
         }));
+        root.addView(btn("⑩ 试改设备类别 CoD", new View.OnClickListener() {
+            public void onClick(View v) {
+                tryCodTest();
+            }
+        }));
         root.addView(btn("⑨ 注销 HID", new View.OnClickListener() {
             public void onClick(View v) {
                 try {
@@ -290,6 +295,84 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             return "?";
         }
+    }
+
+    /**
+     * 设备类别（Class of Device）可改性探针。
+     * 目标：把本机类别从"手机(0x02010C)"改成"外设-键盘+鼠标(0x05C0)"，
+     * 看能否骗过只列外设的电视蓝牙扫描列表。
+     */
+    private void tryCodTest() {
+        log("======== CoD 测试开始 ========");
+        try {
+            java.lang.reflect.Method get = BluetoothAdapter.class.getMethod("getBluetoothClass");
+            Object cur = get.invoke(adapter);
+            log("当前 CoD: " + cur);
+            if (cur != null) {
+                try {
+                    java.lang.reflect.Method toInt = cur.getClass().getMethod("getDeviceClass");
+                    log("当前 deviceClass 整数: 0x"
+                            + Integer.toHexString((Integer) toInt.invoke(cur)));
+                } catch (Throwable t) {
+                    log("读 deviceClass 整数失败: " + t.getClass().getSimpleName());
+                }
+            }
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            log("getBluetoothClass 被拦: " + c.getClass().getName() + ": " + c.getMessage());
+        }
+
+        try {
+            Class<?> bcCls = Class.forName("android.bluetooth.BluetoothClass");
+            Object target;
+            try {
+                java.lang.reflect.Constructor<?> c = bcCls.getDeclaredConstructor(int.class);
+                c.setAccessible(true);
+                target = c.newInstance(0x05C0); // Peripheral / Keyboard + Pointing
+            } catch (Throwable t) {
+                log("构造 BluetoothClass(0x05C0) 失败: " + t.getClass().getSimpleName()
+                        + ": " + t.getMessage());
+                target = null;
+            }
+            if (target != null) {
+                java.lang.reflect.Method set = BluetoothAdapter.class
+                        .getMethod("setBluetoothClass", bcCls);
+                Object r = set.invoke(adapter, target);
+                log("setBluetoothClass(0x05C0) 返回 " + r);
+            } else {
+                // 退一步：直接调用静态常量构造
+                try {
+                    java.lang.reflect.Field f = bcCls
+                            .getField("MINOR_PERIPHERAL_KEYBOARD_POINTING");
+                    log("常量 MINOR_PERIPHERAL_KEYBOARD_POINTING = "
+                            + f.getInt(null) + "（仅信息）");
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            log("setBluetoothClass 失败: " + c.getClass().getName() + ": " + c.getMessage());
+        }
+
+        try {
+            java.lang.reflect.Method get = BluetoothAdapter.class.getMethod("getBluetoothClass");
+            log("改后 CoD: " + get.invoke(adapter));
+        } catch (Throwable t) {
+            log("改后读回失败: " + t.getClass().getSimpleName());
+        }
+
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method g = sp.getMethod("get", String.class);
+            log("系统属性 bluetooth.device.class_of_device = "
+                    + g.invoke(null, "bluetooth.device.class_of_device"));
+        } catch (Throwable t) {
+            log("读系统属性失败: " + t.getClass().getSimpleName());
+        }
+
+        log("当前扫描模式 getScanMode=" + adapter.getScanMode()
+                + "（3=可被发现）");
+        log("======== CoD 测试结束 ========");
     }
 
     private Button btn(String text, View.OnClickListener l) {
