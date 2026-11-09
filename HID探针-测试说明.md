@@ -1,4 +1,4 @@
-# HID 探针 v0.1.0 — 测试说明
+# HID 探针 v0.1.1 — 测试说明
 
 本包只做一件事：**确认小米 15 Pro（澎湃）是否允许普通应用把手机注册成蓝牙 HID 键盘 / 鼠标。**
 
@@ -10,11 +10,23 @@
 
 * 最低系统：Android 9（API 28）
 
-* 目标系统：Android 15（API 35）
+* 目标系统：Android 17（API 37）
 
 * 体积：约 20 KB
 
 * 签名：调试证书（可直接安装，非商店包）
+
+* 已实测机型：Xiaomi 15 Pro（2410DPN6CC）/ Android 17 / 澎湃 OS 4.0.0.19
+
+## v0.1.1 改了什么
+
+| 问题 | 修法 |
+|---|---|
+| ① 按钮被状态栏/标题栏压住，看不到也点不到 | 去掉 ActionBar，整页可滚动，并自行处理系统栏 insets |
+| 必须手动点①才出结论 | 启动 1.5 秒后**自动发起一次注册**，结果直接进日志 |
+| 编译平台比真机旧（API 35 vs 37） | 编译/目标平台对齐 API 37，build-tools 37.0.0 |
+
+**装完直接打开等 3 秒，看日志最后一行即可，不用点任何按钮。**
 
 ## 一、安装
 
@@ -36,7 +48,7 @@ H:\android-dev\sdk\platform-tools\adb.exe pair 手机IP:配对端口
 
 H:\android-dev\sdk\platform-tools\adb.exe connect 手机IP:调试端口
 
-H:\android-dev\sdk\platform-tools\adb.exe install -r "H:\PHONE-KB AND MOUSE\HID探针-v0.1.0.apk"
+H:\android-dev\sdk\platform-tools\adb.exe install -r "H:\PHONE-KB AND MOUSE\HID探针-v0.1.1.apk"
 ```
 
 **方式 B（手动）**
