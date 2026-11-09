@@ -34,10 +34,14 @@ if ($LASTEXITCODE -ne 0) { throw "d8 失败" }
 if (-not (Test-Path -LiteralPath "$Out\dex\classes.dex")) { throw "没有产出 classes.dex" }
 
 Write-Host "[3/6] aapt2 link"
+$ver = if ($env:PROJECT_VERSION) { $env:PROJECT_VERSION } else { "0.1.0" }
+$parts = $ver.Split('.')
+$vcode = ([int]$parts[0]) * 10000 + ([int]$parts[1]) * 100 + ([int]$parts[2])
+Write-Host "      版本 $ver / versionCode $vcode"
 & "$BT\aapt2.exe" link -o "$Out\base.apk" -I $PLAT `
     --manifest "$Root\AndroidManifest.xml" `
     --min-sdk-version 28 --target-sdk-version 35 `
-    --version-code 1 --version-name "0.1.0"
+    --version-code $vcode --version-name $ver
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
 Write-Host "[4/6] 注入 classes.dex"
