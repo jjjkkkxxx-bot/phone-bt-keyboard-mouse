@@ -216,9 +216,10 @@ public class MainActivity extends Activity implements HidCore.Listener {
             plp.height = LinearLayout.LayoutParams.MATCH_PARENT;
             plp.weight = 1f;
         } else {
+            // 竖屏：键盘按内容高度占住自己那块，剩余高度全给触控板，避免中间大片空白
             klp.width = LinearLayout.LayoutParams.MATCH_PARENT;
-            klp.height = 0;
-            klp.weight = 1.25f;
+            klp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+            klp.weight = 0f;
             klp.topMargin = 0;
             klp.rightMargin = 0;
             plp.width = LinearLayout.LayoutParams.MATCH_PARENT;

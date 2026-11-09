@@ -5,12 +5,14 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * 触控板：单指移动光标、单指轻点=左键、双指上下=滚轮。
+ * 触控板：单指移动光标、单指轻点=左键、单指长按=右键、双指上下=滚轮。
  * 坐标系是屏幕像素，位移做小数累加，避免小动作被整数截断吃掉。
  */
 public class TrackpadView extends View {
@@ -25,6 +27,21 @@ public class TrackpadView extends View {
     private boolean moved;
     private boolean twoFinger;
     private static final float SENSITIVITY = 1.6f;
+    private static final long LONG_PRESS_MS = 550;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean longFired;
+
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (moved || twoFinger || longFired) return;
+            longFired = true;
+            HidCore.get().mouseClick(2); // 右键
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+    };
 
     public TrackpadView(Context ctx) {
         super(ctx);
@@ -44,9 +61,10 @@ public class TrackpadView extends View {
         canvas.drawRoundRect(rect, dp(12), dp(12), paint);
 
         paint.setStyle(Paint.Style.FILL);
-        canvas.drawText("单指拖动 = 移动光标", getWidth() / 2f, getHeight() / 2f - dp(18), textPaint);
-        canvas.drawText("单指轻点 = 左键", getWidth() / 2f, getHeight() / 2f + dp(2), textPaint);
-        canvas.drawText("双指上下 = 滚轮", getWidth() / 2f, getHeight() / 2f + dp(22), textPaint);
+        canvas.drawText("单指拖动 = 移动光标", getWidth() / 2f, getHeight() / 2f - dp(28), textPaint);
+        canvas.drawText("单指轻点 = 左键", getWidth() / 2f, getHeight() / 2f - dp(8), textPaint);
+        canvas.drawText("单指长按 = 右键", getWidth() / 2f, getHeight() / 2f + dp(12), textPaint);
+        canvas.drawText("双指上下 = 滚轮", getWidth() / 2f, getHeight() / 2f + dp(32), textPaint);
     }
 
     @Override
@@ -60,11 +78,15 @@ public class TrackpadView extends View {
                 downTime = System.currentTimeMillis();
                 moved = false;
                 twoFinger = false;
+                longFired = false;
                 accScroll = 0;
+                handler.removeCallbacks(longPressRunnable);
+                handler.postDelayed(longPressRunnable, LONG_PRESS_MS);
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
                 twoFinger = true;
+                handler.removeCallbacks(longPressRunnable);
                 lastY = e.getY();
                 return true;
 
@@ -93,7 +115,10 @@ public class TrackpadView extends View {
                         accX -= sx;
                         accY -= sy;
                     }
-                    if (Math.abs(e.getX() - downX) > dp(8) || Math.abs(e.getY() - downY) > dp(8)) moved = true;
+                    if (Math.abs(e.getX() - downX) > dp(8) || Math.abs(e.getY() - downY) > dp(8)) {
+                        if (!moved) handler.removeCallbacks(longPressRunnable);
+                        moved = true;
+                    }
                 }
                 return true;
 
@@ -103,16 +128,25 @@ public class TrackpadView extends View {
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (!moved && !twoFinger && System.currentTimeMillis() - downTime < 320) {
+                handler.removeCallbacks(longPressRunnable);
+                if (!moved && !twoFinger && !longFired
+                        && System.currentTimeMillis() - downTime < 320) {
                     HidCore.get().mouseClick(1);
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
                             HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     performClick();
                 }
                 twoFinger = false;
+                longFired = false;
                 return true;
         }
         return super.onTouchEvent(e);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacks(longPressRunnable);
+        super.onDetachedFromWindow();
     }
 
     @Override
