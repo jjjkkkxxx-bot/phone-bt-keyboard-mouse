@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -104,6 +105,8 @@ public class TrackpadView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (!moved && !twoFinger && System.currentTimeMillis() - downTime < 320) {
                     HidCore.get().mouseClick(1);
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP,
+                            HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     performClick();
                 }
                 twoFinger = false;

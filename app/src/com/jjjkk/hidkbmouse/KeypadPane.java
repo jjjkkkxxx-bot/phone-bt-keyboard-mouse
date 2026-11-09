@@ -2,24 +2,25 @@ package com.jjjkk.hidkbmouse;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * 软键盘面板：标准 104 布局 + 修饰键 + 方向键 + 多媒体键。
+ * 软键盘面板：标准布局 + 修饰键 + 方向键 + 多媒体键。
  * 点一下 = 一次完整的按下/抬起报数；修饰键点一下锁定，发完一个键自动释放。
+ * 行高可按横竖屏调整（竖屏窄，行高压低一点，避免按键显得上下拉长）。
  */
 public class KeypadPane extends LinearLayout {
 
     private int mods = 0;
     private Button shiftBtn, ctrlBtn, altBtn, winBtn;
-
-    private static final int COLOR_KEY = 0xFF3A3F4B;
-    private static final int COLOR_SPECIAL = 0xFF24272E;
-    private static final int COLOR_ACTIVE = 0xFF2F7D32;
+    private final List<LinearLayout> rows = new ArrayList<>();
+    private int keyHeightDp = 40;
 
     public KeypadPane(Context ctx) {
         super(ctx);
@@ -48,12 +49,26 @@ public class KeypadPane extends LinearLayout {
                 1f, 1f, 1f, 1f, 1f, 1f);
     }
 
+    /** 横竖屏切换时调用：竖屏 40dp，横屏 34dp */
+    public void setKeyHeightDp(int dp) {
+        if (dp == keyHeightDp) return;
+        keyHeightDp = dp;
+        for (LinearLayout row : rows) {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View v = row.getChildAt(i);
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+                lp.height = dp(dp);
+                v.setLayoutParams(lp);
+            }
+        }
+    }
+
     private void addRow(String[] labels, float... weights) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(HORIZONTAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = dp(3);
+        rlp.bottomMargin = dp(2);
         row.setLayoutParams(rlp);
 
         for (int i = 0; i < labels.length; i++) {
@@ -61,19 +76,21 @@ public class KeypadPane extends LinearLayout {
             Button b = new Button(getContext());
             b.setText(label);
             b.setAllCaps(false);
-            b.setTextSize(15f);
+            b.setTextSize(label.length() > 1 ? 12f : 15f);
             b.setGravity(Gravity.CENTER);
             b.setPadding(0, 0, 0, 0);
             b.setMinWidth(0);
             b.setMinHeight(0);
             b.setTextColor(Color.WHITE);
-            b.setBackground(roundRect(isSpecial(label) ? COLOR_SPECIAL : COLOR_KEY));
+            b.setBackground(Fx.rippleBackground(getContext(),
+                    isSpecial(label) ? Fx.COLOR_SPECIAL : Fx.COLOR_KEY, 6));
+            Fx.pressable(b);
             b.setOnClickListener(new OnClickListener() {
                 public void onClick(View v) {
                     onKey(label, (Button) v);
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(47), weights[i]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(keyHeightDp), weights[i]);
             lp.rightMargin = dp(2);
             b.setLayoutParams(lp);
             row.addView(b);
@@ -83,6 +100,7 @@ public class KeypadPane extends LinearLayout {
             else if (label.equals("Alt")) altBtn = b;
             else if (label.equals("Win")) winBtn = b;
         }
+        rows.add(row);
         addView(row);
     }
 
@@ -158,14 +176,8 @@ public class KeypadPane extends LinearLayout {
 
     private void paint(Button b, boolean on) {
         if (b == null) return;
-        b.setBackground(roundRect(on ? COLOR_ACTIVE : COLOR_SPECIAL));
-    }
-
-    private GradientDrawable roundRect(int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(6));
-        return d;
+        b.setBackground(Fx.rippleBackground(getContext(),
+                on ? Fx.COLOR_ACTIVE : Fx.COLOR_SPECIAL, 6));
     }
 
     private int dp(int v) {

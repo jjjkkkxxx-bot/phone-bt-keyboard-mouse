@@ -37,6 +37,7 @@ public class HidCore {
     private static final String NAME_SUFFIX = "·模拟键鼠";
     private static final String PREF = "hidkb";
     private static final String KEY_ORIG_NAME = "orig_bt_name";
+    private static final String KEY_LAST_HOST = "last_host_mac";
 
     public interface Listener {
         void onLog(String msg);
@@ -44,6 +45,8 @@ public class HidCore {
         void onRegistered(boolean ok);
 
         void onConnection(int state, BluetoothDevice dev);
+
+        void onTextResult(int sent, int skipped);
     }
 
     private static HidCore inst;
@@ -130,8 +133,12 @@ public class HidCore {
         @Override
         public void onConnectionStateChanged(BluetoothDevice device, int state) {
             log("连接状态: " + stateName(state) + " <- " + dev(device));
-            if (state == BluetoothProfile.STATE_CONNECTED) host = device;
-            else if (state == BluetoothProfile.STATE_DISCONNECTED) host = null;
+            if (state == BluetoothProfile.STATE_CONNECTED) {
+                host = device;
+                rememberHost(device);
+            } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                host = null;
+            }
             notifyConnection(state, device);
         }
 
@@ -265,21 +272,52 @@ public class HidCore {
         return "Phone KB/Mouse";
     }
 
-    /** 主动重连上次的宿主 */
+    private void rememberHost(BluetoothDevice d) {
+        try {
+            if (ctx == null || d == null) return;
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_LAST_HOST, d.getAddress()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public String lastHostMac() {
+        if (ctx == null) return null;
+        return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY_LAST_HOST, null);
+    }
+
+    /**
+     * 主动连接上次连过的宿主。
+     * 修的是"App 更新/重启后，电脑端不再自动重连"——重启后由手机侧发起即可。
+     */
     public void reconnect() {
-        final BluetoothDevice d = host;
-        if (hid == null || d == null) {
-            log("没有可重连的宿主，请在电脑端发起连接");
+        if (hid == null) {
+            log("HID 未就绪，先完成注册");
+            return;
+        }
+        if (host != null) {
+            log("已经连着 " + hostName() + "，无需重连");
+            return;
+        }
+        final String mac = lastHostMac();
+        if (mac == null || mac.isEmpty()) {
+            log("没有历史宿主，请在电脑/电视端发起连接");
             return;
         }
         worker.execute(new Runnable() {
             public void run() {
-                try {
-                    boolean ok = hid.connect(d);
-                    log("connect(" + dev(d) + ") = " + ok);
-                } catch (Throwable t) {
-                    log("connect 异常: " + t);
+                for (int i = 0; i < 3; i++) {
+                    if (host != null) return;
+                    try {
+                        BluetoothDevice d = adapter.getRemoteDevice(mac);
+                        boolean ok = hid.connect(d);
+                        log("主动连接 " + mac + " 第 " + (i + 1) + " 次 = " + ok);
+                    } catch (Throwable t) {
+                        log("主动连接异常: " + t.getClass().getSimpleName() + " " + t.getMessage());
+                    }
+                    sleep(1500);
                 }
+                if (host == null) log("三次主动连接都没成功，请在电脑端删掉设备后重新配对");
             }
         });
     }
@@ -302,6 +340,13 @@ public class HidCore {
             if (!ok) {
                 lastError = "系统拒绝 registerApp（可能缺 BLUETOOTH_PRIVILEGED）";
                 notifyRegistered(false);
+            } else {
+                // 注册成功后主动去连上次的宿主，省得每次都在电脑端手动点
+                ui.postDelayed(new Runnable() {
+                    public void run() {
+                        reconnect();
+                    }
+                }, 800);
             }
         } catch (Throwable t) {
             lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
@@ -339,7 +384,12 @@ public class HidCore {
         worker.execute(new Runnable() {
             public void run() {
                 if (!ready()) {
-                    log("未连接，文本未发送");
+                    log("未连接宿主，文本未发送");
+                    ui.post(new Runnable() {
+                        public void run() {
+                            if (listener != null) listener.onTextResult(-1, 0);
+                        }
+                    });
                     return;
                 }
                 int sent = 0, skipped = 0;
@@ -364,6 +414,12 @@ public class HidCore {
                 }
                 final String msg = "已发送 " + sent + " 个字符" + (skipped > 0 ? "，跳过 " + skipped + " 个（中文/表情需宿主输入法支持）" : "");
                 log(msg);
+                final int fs = sent, fk = skipped;
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (listener != null) listener.onTextResult(fs, fk);
+                    }
+                });
             }
         });
     }

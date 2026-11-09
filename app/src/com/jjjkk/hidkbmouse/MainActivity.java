@@ -39,6 +39,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
     private TextView logText;
     private LinearLayout body;
     private ScrollView keyWrap;
+    private KeypadPane keypad;
     private LinearLayout padWrap;
     private LinearLayout textPane;
     private Button textToggle;
@@ -109,7 +110,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
                 HidCore.get().register();
             }
         }));
-        actionRow.addView(smallBtn("可被发现 120s", new View.OnClickListener() {
+        actionRow.addView(smallBtn("可被发现", new View.OnClickListener() {
             public void onClick(View v) {
                 try {
                     Intent i = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
@@ -118,6 +119,11 @@ public class MainActivity extends Activity implements HidCore.Listener {
                 } catch (Throwable t) {
                     log("请求可被发现失败: " + t);
                 }
+            }
+        }));
+        actionRow.addView(smallBtn("连接上次", new View.OnClickListener() {
+            public void onClick(View v) {
+                HidCore.get().reconnect();
             }
         }));
         actionRow.addView(smallBtn("蓝牙设置", new View.OnClickListener() {
@@ -130,7 +136,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
             }
         }));
 
-        textToggle = smallBtn("文本", new View.OnClickListener() {
+        textToggle = smallBtn("文本(实验)", new View.OnClickListener() {
             public void onClick(View v) {
                 toggleTextMode();
             }
@@ -150,7 +156,8 @@ public class MainActivity extends Activity implements HidCore.Listener {
 
         keyWrap = new ScrollView(this);
         keyWrap.setFillViewport(true);
-        keyWrap.addView(new KeypadPane(this), new ScrollView.LayoutParams(
+        keypad = new KeypadPane(this);
+        keyWrap.addView(keypad, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         body.addView(keyWrap, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.25f));
@@ -220,6 +227,9 @@ public class MainActivity extends Activity implements HidCore.Listener {
         }
         keyWrap.setLayoutParams(klp);
         padWrap.setLayoutParams(plp);
+
+        // 竖屏窄，键矮一点；横屏高度紧，再矮一点
+        if (keypad != null) keypad.setKeyHeightDp(land ? 34 : 40);
     }
 
     private LinearLayout buildPadPane() {
@@ -276,7 +286,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
         pane.addView(head);
 
         TextView t = new TextView(this);
-        t.setText("文本注入");
+        t.setText("文本注入（实验功能）");
         t.setTextColor(Color.WHITE);
         t.setTextSize(15f);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -337,7 +347,8 @@ public class MainActivity extends Activity implements HidCore.Listener {
         send.setText("发送到宿主");
         send.setAllCaps(false);
         send.setTextSize(15f);
-        send.setBackground(roundRect(0xFF2F7D32));
+        send.setBackground(Fx.rippleBackground(this, Fx.COLOR_ACTIVE, 8));
+        Fx.pressable(send);
         send.setTextColor(Color.WHITE);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
@@ -350,7 +361,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
                     return;
                 }
                 HidCore.get().sendText(s, Math.max(5, speedBar.getProgress()));
-                toast("开始发送 " + s.length() + " 个字符");
+                toast("已排队发送，结果看日志行");
             }
         });
         pane.addView(send, blp);
@@ -358,7 +369,9 @@ public class MainActivity extends Activity implements HidCore.Listener {
         TextView hint = new TextView(this);
         hint.setTextColor(0xFF6B7280);
         hint.setTextSize(11f);
-        hint.setText("中文/emoji 无法直接发送（HID 只发键码）；Windows/Mac 可打拼音让宿主输入法上屏。发送期间可切回键鼠页。");
+        hint.setText("实验功能：HID 只能发键码，只支持 英文/数字/半角符号（中文与 emoji 会被跳过，宿主不会收到）。"
+                + "Windows/Mac 可打拼音让宿主输入法上屏；PS5/电视无输入法，只能英文。"
+                + "发送时请确保宿主上的输入框处于焦点。");
         hint.setPadding(0, dp(6), 0, 0);
         pane.addView(hint);
         return pane;
@@ -378,12 +391,13 @@ public class MainActivity extends Activity implements HidCore.Listener {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(12f);
+        b.setTextSize(11f);
         b.setTextColor(Color.WHITE);
         b.setMinWidth(0);
         b.setMinHeight(0);
-        b.setPadding(dp(8), dp(4), dp(8), dp(4));
-        b.setBackground(roundRect(0xFF2A2E36));
+        b.setPadding(dp(4), dp(4), dp(4), dp(4));
+        Fx.applyKeyBackground(b, Fx.COLOR_BAR, 6);
+        Fx.pressable(b);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         lp.rightMargin = dp(4);
         b.setLayoutParams(lp);
@@ -400,7 +414,8 @@ public class MainActivity extends Activity implements HidCore.Listener {
         b.setMinWidth(0);
         b.setMinHeight(0);
         b.setPadding(0, 0, 0, 0);
-        b.setBackground(roundRect(0xFF2A2E36));
+        Fx.applyKeyBackground(b, Fx.COLOR_BAR, 6);
+        Fx.pressable(b);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         lp.rightMargin = dp(3);
         b.setLayoutParams(lp);
@@ -409,10 +424,7 @@ public class MainActivity extends Activity implements HidCore.Listener {
     }
 
     private GradientDrawable roundRect(int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(6));
-        return d;
+        return Fx.roundRect(this, color, 6);
     }
 
     // ---------------- 权限与服务 ----------------
@@ -459,6 +471,17 @@ public class MainActivity extends Activity implements HidCore.Listener {
     @Override
     public void onConnection(int state, BluetoothDevice dev) {
         updateStatus();
+    }
+
+    @Override
+    public void onTextResult(int sent, int skipped) {
+        if (sent < 0) {
+            toast("没连上宿主，先让状态条变绿再发文本");
+        } else if (sent == 0 && skipped > 0) {
+            toast("一个字符都没发出去：中文/emoji 不能通过 HID 发送");
+        } else {
+            toast("已发送 " + sent + " 个字符" + (skipped > 0 ? "，跳过 " + skipped + " 个" : ""));
+        }
     }
 
     private void updateStatus() {
