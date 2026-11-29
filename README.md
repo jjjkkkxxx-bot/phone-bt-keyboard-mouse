@@ -105,7 +105,7 @@ pwsh -File probe\build.ps1
 **一键发布（本地归档 + git 提交 + 打标签）**
 
 ```powershell
-pwsh -File release.ps1 -Target app -Version 1.6.0 -Note "改动说明"
+pwsh -File release.ps1 -Target app -Version 1.6.1 -Note "改动说明"
 pwsh -File release.ps1 -Target probe -Version 0.3.0 -Note "探针说明"
 ```
 
