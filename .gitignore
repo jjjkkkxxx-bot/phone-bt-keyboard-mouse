@@ -11,6 +11,7 @@ probe/build/
 # 签名材料，绝不入库
 *.keystore
 *.jks
+*.pass
 
 # Gradle / IDE（后续若迁到 Gradle 工程）
 .gradle/

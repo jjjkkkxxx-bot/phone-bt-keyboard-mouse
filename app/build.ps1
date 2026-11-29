@@ -9,6 +9,15 @@ $SDK  = "$Dev\sdk"
 $Out  = "$Root\build"
 $KS   = "$Dev\debug.keystore"
 
+# 调试口令存本地未跟踪文件（$Dev\ks.pass），不写进脚本；缺失时随机生成并落盘
+$KSPassFile = "$Dev\ks.pass"
+if (Test-Path -LiteralPath $KSPassFile) {
+    $KSPass = (Get-Content -LiteralPath $KSPassFile -Raw).Trim()
+} else {
+    $KSPass = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 16 | ForEach-Object { [char]$_ })
+    Set-Content -LiteralPath $KSPassFile -Value $KSPass -NoNewline
+}
+
 $env:JAVA_HOME = $JDK
 
 # 自动选最新的 platform 与 build-tools
