@@ -20,6 +20,10 @@
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
+        <meta-data
+            android:name="copyright"
+            android:value="Copyright (c) 2026 扣友老徐 · PolyForm Noncommercial License 1.0.0"/>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

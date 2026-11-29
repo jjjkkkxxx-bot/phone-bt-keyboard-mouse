@@ -80,6 +80,11 @@ if (Test-Path -LiteralPath "$Root\res") {
     $linkArgs += @("-R", "$Out\res.zip")
 }
 
+# assets（LICENSE 等随包分发的文本）
+if (Test-Path -LiteralPath "$Root\assets") {
+    $linkArgs += @("-A", "$Root\assets")
+}
+
 & "$BT\aapt2.exe" @linkArgs
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 

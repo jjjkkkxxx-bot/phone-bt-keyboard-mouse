@@ -91,7 +91,7 @@
 
 ```powershell
 # 正式应用（版本号用环境变量注入，可选）
-$env:PROJECT_VERSION = "1.6.0"
+$env:PROJECT_VERSION = "1.6.1"
 pwsh -File app\build.ps1
 
 # 探针
@@ -120,7 +120,7 @@ pwsh -File release.ps1 -Target probe -Version 0.3.0 -Note "探针说明"
 
 ## 标签
 
-正式应用与探针共用一套语义化标签：`v0.1.0` ~ `v0.3.0` 为探针阶段，`v1.0.0` 起为正式应用版本，当前正式版 **v1.6.0**。
+正式应用与探针共用一套语义化标签：`v0.1.0` ~ `v0.3.0` 为探针阶段，`v1.0.0` 起为正式应用版本，当前正式版 **v1.6.1**。
 
 ## 许可
 
@@ -130,4 +130,4 @@ pwsh -File release.ps1 -Target probe -Version 0.3.0 -Note "探针说明"
 
 - 本项目为个人学习 / 自用项目，按现状提供，不附带任何担保
 - HID 报文只能发送键码，无法直接发送汉字；文本注入为实验功能，仅保证 ASCII 字符
-- 源码仓库不含 APK；安装包在 [Releases](https://github.com/jjjkkkxxx-bot/phone-bt-keyboard-mouse/releases) 页面下载（当前正式版 v1.6.0）
+- 源码仓库不含 APK；安装包在 [Releases](https://github.com/jjjkkkxxx-bot/phone-bt-keyboard-mouse/releases) 页面下载（当前正式版 v1.6.1）

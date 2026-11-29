@@ -1,3 +1,10 @@
+/*
+ * 蓝牙键鼠 (Phone BT Keyboard & Mouse)
+ * Copyright (c) 2026 扣友老徐
+ * Licensed under the PolyForm Noncommercial License 1.0.0.
+ * See the LICENSE file in the project root for the full license text.
+ */
+
 package com.jjjkk.hidkbmouse;
 
 import android.content.Context;

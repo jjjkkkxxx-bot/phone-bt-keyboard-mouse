@@ -22,3 +22,6 @@ local.properties
 # 系统杂项
 Thumbs.db
 desktop.ini
+
+# 本轮改界面时的临时预览截图，不入库（正式素材在 screenshots/ 根目录）
+screenshots/preview/

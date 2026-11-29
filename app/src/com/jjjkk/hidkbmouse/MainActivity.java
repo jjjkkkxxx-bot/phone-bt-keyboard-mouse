@@ -1,3 +1,10 @@
+/*
+ * 蓝牙键鼠 (Phone BT Keyboard & Mouse)
+ * Copyright (c) 2026 扣友老徐
+ * Licensed under the PolyForm Noncommercial License 1.0.0.
+ * See the LICENSE file in the project root for the full license text.
+ */
+
 package com.jjjkk.hidkbmouse;
 
 import android.Manifest;
@@ -50,7 +57,10 @@ public class MainActivity extends Activity implements HidCore.Listener {
     private EditText textInput;
     private SeekBar speedBar;
     private TextView speedLabel;
+    private LinearLayout aboutPane;
+    private Button aboutBtn;
     private boolean textMode = false;
+    private boolean aboutMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -132,6 +142,25 @@ public class MainActivity extends Activity implements HidCore.Listener {
                 return true;
             }
         });
+        aboutBtn = new Button(this);
+        aboutBtn.setAllCaps(false);
+        aboutBtn.setText("关于");
+        aboutBtn.setTextSize(12f);
+        aboutBtn.setTextColor(Color.WHITE);
+        aboutBtn.setMinWidth(0);
+        aboutBtn.setMinHeight(0);
+        aboutBtn.setPadding(0, 0, 0, 0);
+        Fx.applyKeyBackground(aboutBtn, Fx.COLOR_BAR, 6);
+        Fx.pressable(aboutBtn);
+        LinearLayout.LayoutParams ablp = new LinearLayout.LayoutParams(dp(64), dp(34));
+        ablp.rightMargin = dp(6);
+        aboutBtn.setLayoutParams(ablp);
+        aboutBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleAboutMode();
+            }
+        });
+        topRow.addView(aboutBtn);
         topRow.addView(orientBtn);
 
         logText = new TextView(this);
@@ -212,6 +241,11 @@ public class MainActivity extends Activity implements HidCore.Listener {
         textPane = buildTextPane();
         textPane.setVisibility(View.GONE);
         container.addView(textPane, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        aboutPane = buildAboutPane();
+        aboutPane.setVisibility(View.GONE);
+        container.addView(aboutPane, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         // 直接在根布局上消费系统栏 insets（不能再套 ScrollView，否则 body 的 weight 高度会塌成 0）
@@ -419,13 +453,125 @@ public class MainActivity extends Activity implements HidCore.Listener {
         return pane;
     }
 
+    /** 回到键鼠主界面，复位两个覆盖页状态 */
+    private void showMain() {
+        textMode = false;
+        aboutMode = false;
+        body.setVisibility(View.VISIBLE);
+        textPane.setVisibility(View.GONE);
+        aboutPane.setVisibility(View.GONE);
+        textToggle.setText("文本");
+    }
+
     private void toggleTextMode() {
+        if (aboutMode) showMain();
         textMode = !textMode;
         body.setVisibility(textMode ? View.GONE : View.VISIBLE);
         textPane.setVisibility(textMode ? View.VISIBLE : View.GONE);
         textToggle.setText(textMode ? "键鼠" : "文本");
         if (textMode) {
             textInput.requestFocus();
+        }
+    }
+
+    private void toggleAboutMode() {
+        if (textMode) showMain();
+        aboutMode = !aboutMode;
+        body.setVisibility(aboutMode ? View.GONE : View.VISIBLE);
+        aboutPane.setVisibility(aboutMode ? View.VISIBLE : View.GONE);
+    }
+
+    private LinearLayout buildAboutPane() {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setBackgroundColor(0xFF12151A);
+        pane.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        pane.addView(head);
+
+        TextView title = new TextView(this);
+        title.setText("关于与许可");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(15f);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+        Button back = smallBtn("返回键鼠", new View.OnClickListener() {
+            public void onClick(View v) {
+                showMain();
+            }
+        });
+        head.addView(back);
+
+        ScrollView scroll = new ScrollView(this);
+        pane.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+
+        String ver = "1.6.1";
+        try {
+            ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable ignore) {
+        }
+
+        content.addView(label("蓝牙键鼠（Phone BT Keyboard & Mouse）", 15f, Color.WHITE, 0));
+        content.addView(label("版本 v" + ver, 12f, 0xFFB0B7C3, 6));
+        content.addView(label("Copyright (c) 2026 扣友老徐", 13f, 0xFFE0A93C, 10));
+
+        content.addView(label("许可协议", 13f, Color.WHITE, 12));
+        content.addView(label("PolyForm Noncommercial License 1.0.0", 12f, 0xFFB0B7C3, 2));
+        content.addView(label("https://polyformproject.org/licenses/noncommercial/1.0.0", 11f, 0xFF8A93A5, 8));
+
+        String[] points = {
+                "· 非商业目的：可使用、修改与公开分发，包括 fork 与提交 Pull Request",
+                "· 禁止任何商业用途；商用须取得版权人书面授权",
+                "· 不可再许可他人；分发时须保留协议与本版权声明",
+                "· 本项目为源码可见（source-available）项目，不属于 OSI 认可的开源软件",
+                "· 按现状提供，不附带任何担保"
+        };
+        for (String p : points) {
+            content.addView(label(p, 12f, 0xFFB0B7C3, 4));
+        }
+
+        content.addView(label("源码仓库", 13f, Color.WHITE, 12));
+        content.addView(label("https://github.com/jjjkkkxxx-bot/phone-bt-keyboard-mouse",
+                11f, 0xFF8A93A5, 8));
+
+        content.addView(label("协议全文", 13f, Color.WHITE, 12));
+        TextView full = new TextView(this);
+        full.setText(readLicenseText());
+        full.setTextSize(10f);
+        full.setTextColor(0xFF8A93A5);
+        full.setLineSpacing(dp(2), 1f);
+        content.addView(full);
+
+        return pane;
+    }
+
+    private TextView label(String text, float size, int color, int topMargin) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setPadding(0, topMargin, 0, 0);
+        return t;
+    }
+
+    private String readLicenseText() {
+        try (java.io.InputStream in = getAssets().open("LICENSE")) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            return new String(bos.toByteArray(), "UTF-8");
+        } catch (Throwable t) {
+            return "（未找到随包协议文件 LICENSE）";
         }
     }
 
