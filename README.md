@@ -117,4 +117,4 @@ pwsh -File release.ps1 -Target probe -Version 0.3.0 -Note "探针说明"
 
 - 本项目为个人学习 / 自用项目，按现状提供，不附带任何担保
 - HID 报文只能发送键码，无法直接发送汉字；文本注入为实验功能，仅保证 ASCII 字符
-- 仓库仅含源码与文档，安装包不在此分发
+- 源码仓库不含 APK；安装包在 [Releases](https://github.com/jjjkkkxxx-bot/phone-bt-keyboard-mouse/releases) 页面下载（当前正式版 v1.6.0）
