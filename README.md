@@ -19,6 +19,18 @@
 - **文本注入（实验功能）**：仅 ASCII 字符，逐键码发送；中文需宿主自带输入法配合
 - **前台服务保活**：常驻通知防止系统杀进程
 
+## 界面预览
+
+**竖屏**：键盘在上，触控板占满剩余高度
+
+<img src="screenshots/screen-portrait.png" width="280" alt="竖屏界面：键盘在上，触控板在下">
+
+**横屏**：左侧键盘，右侧触控板与鼠标按键
+
+<img src="screenshots/screen-landscape.png" width="600" alt="横屏界面：键盘在左，触控板在右">
+
+> 截图取自 Android 模拟器，仅作布局示意；蓝牙注册与实际连接状态以真机为准。
+
 ## 兼容性边界
 
 | 宿主 | 状态 | 说明 |
@@ -59,6 +71,7 @@
 │     └─ MainActivity.java     主界面、横竖屏分栏、文本注入
 ├─ probe/                      HID 探针（诊断 ROM 是否放行 HID Device 注册）
 ├─ tools/                      图标源图与五档图标生成脚本
+├─ screenshots/                竖屏 / 横屏界面预览截图
 ├─ archive/版本记录.md          历史 APK 的时间 / 体积 / SHA256 索引（APK 本身不入库）
 ├─ release.ps1                 一键发布：构建 → 归档 → 记版本 → 提交 → 打标签
 ├─ 蓝牙键鼠-使用说明.md          完整使用说明与兼容实测记录
