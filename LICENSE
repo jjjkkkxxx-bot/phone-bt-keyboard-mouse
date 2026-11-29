@@ -1,58 +1,131 @@
-# 非商业使用许可协议（Non-Commercial License）
+# PolyForm Noncommercial License 1.0.0
 
-版权所有 © 2026 扣友老徐。保留所有权利。
+<https://polyformproject.org/licenses/noncommercial/1.0.0>
 
-本协议适用于本仓库内的全部内容，包括但不限于源代码、文档、图标、构建脚本及其衍生资料（以下统称“本软件”）。
+## Acceptance
 
-## 1. 授予的许可
+In order to get any license under these terms, you must agree
+to them as both strict obligations and conditions to all your
+licenses.
 
-在你严格遵守本协议的前提下，版权人授予你一项非独占、不可转让、不可再许可的有限许可，允许你仅将本软件用于以下非商业目的：
+## Copyright License
 
-1. 个人学习、研究与技术交流；
-2. 私下个人使用，不向任何第三方分发；
-3. 为个人学习目的查看、修改本软件，但修改后的版本不得对外发布。
+The licensor grants you a copyright license for the software
+to do everything you might do with the software that would
+otherwise infringe the licensor's copyright in it for any
+permitted purpose. However, you may only distribute the software
+according to [Distribution License](#distribution-license) and
+make changes or new works based on the software according to
+[Changes and New Works License](#changes-and-new-works-license).
 
-## 2. 商业用途定义
+## Distribution License
 
-“商业用途”指以直接或间接盈利为目的的任何使用，包括但不限于：
+The licensor grants you an additional copyright license to
+distribute copies of the software. Your license to distribute
+covers distributing the software with changes and new works
+permitted by [Changes and New Works License](#changes-and-new-works-license).
 
-- 售卖、出租、出借本软件或其副本、修改版；
-- 以订阅、 SaaS、预装、捆绑、代工交付、外包交付等方式提供给客户或用户；
-- 在包含本软件的产品或服务中投放广告或以其他方式变现；
-- 将本软件或衍生作品用于任何营利性组织的内部生产环境。
+## Notices
 
-## 3. 限制条款
+You must ensure that anyone who gets a copy of any part of
+the software from you also gets a copy of these terms or the
+URL for them above, as well as copies of any plain-text lines
+beginning with `Required Notice:` that the licensor provided
+with the software.
 
-未经版权人事先书面许可，你不得从事下列行为：
+## Changes and New Works License
 
-1. 将本软件用于任何商业用途；
-2. 收费或以营利为目的分发本软件的原始副本或修改版；
-3. 删除、遮盖或修改本软件中的版权声明、本协议及其他权属标识；
-4. 将本软件或其衍生作品整合进任何对外发布的产品、应用、固件或在线服务；
-5. 向任何第三方再许可、转让本软件项下的权利。
+The licensor grants you an additional copyright license to
+make changes and new works based on the software for any
+permitted purpose.
 
-## 4. 非商业分享
+## Patent License
 
-在同时满足以下条件时，你可以不收费地分享本软件的**原始未修改副本**：
+The licensor grants you a patent license for the software that
+covers patent claims the licensor can license, or becomes able
+to license, that you would infringe by using the software.
 
-- 保留原始版权声明与本协议全文；
-- 注明作者“扣友老徐”及本仓库出处；
-- 不附加任何收费、广告或商业绑定。
+## Noncommercial Purposes
 
-修改后的版本不得对外分发；如需公开发布修改版或衍生作品，必须取得版权人书面授权。
+Any noncommercial purpose is a permitted purpose.
 
-## 5. 知识产权
+## Personal Uses
 
-本软件的著作权及其他知识产权归版权人所有。本协议未明确授予的一切权利，均由版权人保留。
+Personal use for research, experiment, and testing for the
+benefit of public knowledge, personal study, private
+entertainment, hobby projects, amateur pursuits, or religious
+observance, without any anticipated commercial application,
+is use for a permitted purpose.
 
-## 6. 免责声明
+## Noncommercial Organizations
 
-本软件按“现状”（AS IS）提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性及不侵权担保。在任何情况下，版权人均不对因使用或无法使用本软件而产生的任何直接、间接、附带或后果性损失承担责任。
+Use by any charitable organization, educational institution,
+public research organization, public safety or health
+organization, environmental protection organization, or
+government institution is use for a permitted purpose
+regardless of the source of funding or obligations resulting
+from the funding.
 
-## 7. 协议性质说明
+## Fair Use
 
-本协议**不属于** OSI 认可的开源软件许可。本项目为“源码可见（source-available）”的非商业项目；本协议不授予商业使用与开源意义上的自由再分发权利。
+You may have "fair use" rights for the software under the
+law. These terms do not limit them.
 
-## 8. 协议变更
+## No Other Rights
 
-版权人保留随时修订本协议的权利；修订后的协议自发布之日起适用于本仓库后续版本。
+These terms do not allow you to sublicense or transfer any of
+your licenses to anyone else, or prevent the licensor from
+granting licenses to anyone else. These terms do not imply
+any other licenses.
+
+## Patent Defense
+
+If you make any written claim that the software infringes or
+contributes to infringement of any patent, your patent license
+for the software granted under these terms ends immediately.
+If your company makes such a claim, your patent license ends
+immediately for work on behalf of your company.
+
+## Violations
+
+The first time you are notified in writing that you have
+violated any of these terms, or done anything with the software
+not covered by your licenses, your licenses can nonetheless
+continue if you come into full compliance with these terms,
+and take practical steps to correct past violations, within
+32 days of receiving notice. Otherwise, all your licenses
+end immediately.
+
+## No Liability
+
+***As far as the law allows, the software comes as is, without
+any warranty or condition, and the licensor will not be liable
+to you for any damages arising out of these terms or the use
+or nature of the software, under any kind of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these
+terms, and the **software** is the software the licensor makes
+available under these terms.
+
+**You** refers to the individual or entity agreeing to these
+terms.
+
+**Your company** is any legal entity, sole proprietorship,
+or other kind of organization that you work for, plus all
+organizations that have control over, are under the control of,
+or are under common control with that organization. **Control**
+means ownership of substantially all the assets of an entity,
+or the power to direct its management and policies by vote,
+contract, or otherwise. Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the
+software under these terms.
+
+**Use** means anything you do with the software requiring
+one of your licenses.
+
+---
+
+Required Notice: Copyright (c) 2026 扣友老徐

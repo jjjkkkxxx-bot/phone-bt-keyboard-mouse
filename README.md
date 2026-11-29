@@ -111,7 +111,7 @@ pwsh -File release.ps1 -Target probe -Version 0.3.0 -Note "探针说明"
 
 ## 许可
 
-本项目以 [LICENSE](LICENSE) 非商业使用许可发布：允许个人学习、研究与私下非商业使用；**禁止任何商业用途**，未经书面许可不得对外分发修改版，也不得整合进对外发布的产品或服务。本项目为源码可见（source-available）项目，不属于 OSI 认可的开源软件。
+本项目基于 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。非商业目的下允许使用、修改与公开分发，包括 fork、提交修改分支与 Pull Request；**禁止任何商业用途**，商业使用须取得版权人书面授权；不得再许可他人，分发时须保留协议与版权声明。本项目为源码可见（source-available）项目，不属于 OSI 认可的开源软件。
 
 ## 声明
 
